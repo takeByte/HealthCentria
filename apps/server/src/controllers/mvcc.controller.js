@@ -36,6 +36,7 @@ function versionFilter(expectedVersion) {
  * @param {Array<object | string>} [args.populate]
  * @param {Record<string, unknown>} [args.extraFilter]  extra conditions the document must meet (e.g. { role: 'patient' })
  * @param {boolean} [args.runValidators]  Mongoose update validators; turn off for schemas whose validators rely on `this` (User)
+ * @param {import('mongoose').ClientSession | null} [args.session]  set when called inside runInTransaction()
  * @returns {Promise<
  *   | { status: 'ok'; doc: object; previousVersion: number }
  *   | { status: 'not_found' }
@@ -50,6 +51,7 @@ export async function versionedUpdate({
   populate = [],
   extraFilter = {},
   runValidators = true,
+  session = null,
 }) {
   const filter = { _id: id, ...extraFilter };
   if (expectedVersion !== undefined) Object.assign(filter, versionFilter(expectedVersion));
@@ -60,6 +62,7 @@ export async function versionedUpdate({
     { $set: changes, $inc: { version: 1 } },
     { new: true, runValidators },
   );
+  if (session) query = query.session(session);
   for (const p of populate) query = query.populate(p);
   const doc = await query.lean();
 
@@ -70,6 +73,7 @@ export async function versionedUpdate({
   // Nothing matched: either the document is gone or the version was stale. Read the
   // latest copy so the caller can sync the user to it.
   let read = Model.findOne({ _id: id, ...extraFilter });
+  if (session) read = read.session(session);
   for (const p of populate) read = read.populate(p);
   const current = await read.lean();
   if (!current) return { status: 'not_found' };

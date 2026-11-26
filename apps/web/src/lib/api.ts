@@ -52,6 +52,15 @@ export interface Appointment {
 export interface StaffAppointment extends Appointment {
   patient: { id: string; name: string; email: string } | string;
   updatedByName?: string;
+  /** Set while a visit screen holds the sections: who is editing it. */
+  editing?: {
+    heldBy: string;
+    /** True when the holder is this account (but another tab). */
+    mine: boolean;
+    sections: VisitLockSection[];
+    /** When the last held section's lease runs out (ISO timestamp). */
+    expiresAt?: string;
+  } | null;
 }
 
 export class ApiError extends Error {
@@ -99,6 +108,52 @@ export class EditConflictError extends ApiError {
 
 export function isEditConflict(error: unknown): error is EditConflictError {
   return error instanceof EditConflictError;
+}
+
+/**
+ * A clinical section is held by another editor (423 FIELD_LOCKED). Retrying the
+ * same save cannot work while that claim is live: wait for the holder to save,
+ * cancel, or let the lease expire.
+ */
+export class FieldLockedError extends ApiError {
+  /** The locked sections, e.g. ['diagnosis']. */
+  sections: string[];
+  /** Name of the person currently editing, when the server sent it. */
+  heldBy?: string;
+
+  constructor(status: number, message: string, data?: Record<string, unknown>) {
+    super(status, message, undefined, 'FIELD_LOCKED', data);
+    this.name = 'FieldLockedError';
+    this.sections = Array.isArray(data?.sections) ? (data.sections as string[]) : [];
+    this.heldBy = typeof data?.heldBy === 'string' ? data.heldBy : undefined;
+  }
+}
+
+export function isFieldLocked(error: unknown): error is FieldLockedError {
+  return error instanceof FieldLockedError;
+}
+
+/**
+ * The whole record is held by another editor (423 RECORD_LOCKED), e.g. a
+ * colleague has the announcement or service form open. Waiting is the only
+ * useful move: retrying cannot succeed while that claim is live.
+ */
+export class RecordLockedError extends ApiError {
+  /** Name of the person currently editing, when the server sent it. */
+  heldBy?: string;
+  /** When the claim's lease runs out (ISO timestamp). */
+  expiresAt?: string;
+
+  constructor(status: number, message: string, data?: Record<string, unknown>) {
+    super(status, message, undefined, 'RECORD_LOCKED', data);
+    this.name = 'RecordLockedError';
+    this.heldBy = typeof data?.heldBy === 'string' ? data.heldBy : undefined;
+    this.expiresAt = typeof data?.expiresAt === 'string' ? data.expiresAt : undefined;
+  }
+}
+
+export function isRecordLocked(error: unknown): error is RecordLockedError {
+  return error instanceof RecordLockedError;
 }
 
 const EDIT_CONFLICT_CODES = new Set(['EDIT_CONFLICT', 'VERSION_CONFLICT']);
@@ -208,6 +263,12 @@ async function apiFetch<T>(
   if (!res.ok) {
     const message = data?.message ?? `Request failed (${res.status}).`;
     const code = data?.code;
+    if (res.status === 423 && code === 'FIELD_LOCKED') {
+      throw new FieldLockedError(res.status, message, data ?? undefined);
+    }
+    if (res.status === 423 && code === 'RECORD_LOCKED') {
+      throw new RecordLockedError(res.status, message, data ?? undefined);
+    }
     if (res.status === 409 && code && EDIT_CONFLICT_CODES.has(code)) {
       const conflict = new EditConflictError(res.status, data?.message ?? CONFLICT_FALLBACK, code, data ?? undefined);
       if (!options.handleConflict) {
@@ -270,8 +331,17 @@ export function createService(input: ServiceInput): Promise<{ service: Service }
   return apiFetch('/api/services', { method: 'POST', body: input });
 }
 
-export function updateService(id: string, input: Partial<ServiceInput>, version: number): Promise<{ service: Service }> {
-  return apiFetch(`/api/v2/services/${id}`, { method: 'PATCH', body: { ...input, version } });
+export function updateService(
+  id: string,
+  input: Partial<ServiceInput>,
+  version: number,
+  owner?: string,
+): Promise<{ service: Service }> {
+  return apiFetch(`/api/v2/services/${id}`, {
+    method: 'PATCH',
+    body: { ...input, version },
+    headers: owner ? { 'X-Edit-Owner': owner } : {},
+  });
 }
 
 export function validDates(serviceId: string, days = 30): Promise<{ dates: string[] }> {
@@ -357,8 +427,13 @@ export function declineAppointment(id: string, reason: string): Promise<{ appoin
 export function completeAppointment(
   id: string,
   clinical: { diagnosis?: string; prescription?: string; visitNotes?: string } = {},
+  owner?: string,
 ): Promise<{ appointment: StaffAppointment }> {
-  return apiFetch(`/api/appointments/${id}/complete`, { method: 'PATCH', body: clinical });
+  return apiFetch(`/api/appointments/${id}/complete`, {
+    method: 'PATCH',
+    body: clinical,
+    headers: owner ? { 'X-Edit-Owner': owner } : {},
+  });
 }
 
 /** Correct the clinical notes on an already-completed visit. */
@@ -366,8 +441,124 @@ export function updateAppointmentRecord(
   id: string,
   clinical: { diagnosis?: string; prescription?: string; visitNotes?: string },
   version: number,
+  owner?: string,
 ): Promise<{ appointment: StaffAppointment }> {
-  return apiFetch(`/api/v2/appointments/${id}/record`, { method: 'PATCH', body: { ...clinical, version }, handleConflict: true });
+  return apiFetch(`/api/v2/appointments/${id}/record`, {
+    method: 'PATCH',
+    body: { ...clinical, version },
+    headers: owner ? { 'X-Edit-Owner': owner } : {},
+    handleConflict: true, // the visit screen shows the latest copy itself
+  });
+}
+
+/** The three clinical sections a visit screen can lock. */
+export type VisitLockSection = 'diagnosis' | 'prescription' | 'visitNotes';
+
+export interface VisitSectionLock {
+  section: VisitLockSection;
+  /** Display name of the person editing it. */
+  heldBy: string;
+  expiresAt: string;
+  /** True when this tab holds it. */
+  mine: boolean;
+}
+
+export type VisitLocks = Record<VisitLockSection, VisitSectionLock | null>;
+
+function lockHeaders(owner: string, nonce?: string): Record<string, string> {
+  return {
+    'X-Edit-Owner': owner,
+    ...(nonce ? { 'X-Edit-Nonce': nonce } : {}),
+  };
+}
+
+/** Who is editing each section right now. */
+export function getVisitLocks(id: string, owner: string): Promise<{ locks: VisitLocks }> {
+  return apiFetch(`/api/appointments/${id}/record/locks`, { headers: lockHeaders(owner) });
+}
+
+/** Claim all three sections when the visit screen opens. */
+export function acquireVisitLocks(
+  id: string,
+  owner: string,
+  nonce: string,
+): Promise<{ locks: VisitLocks; blocked: VisitLockSection[]; heartbeatMs: number }> {
+  return apiFetch(`/api/appointments/${id}/record/locks/acquire`, {
+    method: 'POST',
+    headers: lockHeaders(owner, nonce),
+  });
+}
+
+/** Give the sections back (save, cancel, or leaving the screen). */
+export function releaseVisitLocks(id: string, owner: string, nonce?: string): Promise<{ released: number }> {
+  return apiFetch(`/api/appointments/${id}/record/locks/release`, {
+    method: 'POST',
+    headers: lockHeaders(owner, nonce),
+  });
+}
+
+/** Records that take a whole-record lock while their editor is open. */
+export type RecordLockResource = 'announcements' | 'services';
+
+export interface RecordLockInfo {
+  /** Display name of the person editing it. */
+  heldBy: string;
+  /** When the claim's lease runs out (ISO timestamp). */
+  expiresAt: string;
+  /** True when this account holds it (this tab or another one). */
+  mine: boolean;
+}
+
+/** Who is editing one record right now. */
+export function getRecordLock(
+  resource: RecordLockResource,
+  id: string,
+  owner: string,
+): Promise<{ lock: RecordLockInfo | null }> {
+  return apiFetch(`/api/edit-locks/${resource}/${encodeURIComponent(id)}`, {
+    headers: lockHeaders(owner),
+  });
+}
+
+/** Claim the record when its editor opens. */
+export function acquireRecordLock(
+  resource: RecordLockResource,
+  id: string,
+  owner: string,
+  nonce: string,
+): Promise<{
+  acquired: boolean;
+  lock: RecordLockInfo | null;
+  blocked: RecordLockInfo | null;
+  heartbeatMs: number;
+}> {
+  return apiFetch(`/api/edit-locks/${resource}/${encodeURIComponent(id)}/acquire`, {
+    method: 'POST',
+    headers: lockHeaders(owner, nonce),
+  });
+}
+
+/** Give the record back (save, cancel, or leaving the editor). */
+export function releaseRecordLock(
+  resource: RecordLockResource,
+  id: string,
+  owner: string,
+  nonce?: string,
+): Promise<{ released: number }> {
+  return apiFetch(`/api/edit-locks/${resource}/${encodeURIComponent(id)}/release`, {
+    method: 'POST',
+    headers: lockHeaders(owner, nonce),
+  });
+}
+
+/** Who is editing each record on a page, keyed by record id (one request). */
+export function getRecordLocks(
+  resource: RecordLockResource,
+  ids: string[],
+  owner: string,
+): Promise<{ locks: Record<string, RecordLockInfo> }> {
+  const query = ids.map((id) => encodeURIComponent(id)).join(',');
+  return apiFetch(`/api/edit-locks/${resource}?ids=${query}`, { headers: lockHeaders(owner) });
 }
 
 export type AnnouncementCategory = 'schedule-change' | 'vaccination-day' | 'health-advisory' | 'general';
@@ -431,10 +622,12 @@ export function updateAnnouncement(
     images: AnnouncementImage[];
   }>,
   version: number,
+  owner?: string,
 ): Promise<{ announcement: Announcement }> {
   return apiFetch(`/api/v2/announcements/${id}`, {
     method: 'PATCH',
     body: { ...input, version },
+    headers: owner ? { 'X-Edit-Owner': owner } : {},
     handleConflict: true, // the editor syncs to the latest copy that comes back in the 409
   });
 }

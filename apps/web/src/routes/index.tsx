@@ -2,9 +2,10 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronRight, ClipboardList, MapPin, Megaphone, Stethoscope } from 'lucide-react';
+import { AnnouncementFeed } from '../components/announcement-feed';
 import { PublicHeader } from '../components/public-header';
 import { SoftBlueBackdrop } from '../components/soft-blue-backdrop';
-import { listAnnouncements, listServices, CATEGORY_LABELS, type Announcement, type Service } from '../lib/api';
+import { listAnnouncements, listServices, type Announcement, type Service } from '../lib/api';
 import barangayHall from '../assets/barangayhall.png';
 import barangayLogo from '../assets/Barangay11_logo.png';
 import cityLogo from '../assets/CityofMalaybalay_Logo.png';
@@ -107,7 +108,7 @@ const MARQUEE_UNITS = 8;
 function HomePage() {
   const reduceMotion = useReducedMotion();
   const [services, setServices] = useState<Service[] | null>(null);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[] | null>(null);
 
   useEffect(() => {
     // Both endpoints are public. A failure here must not blank the page,
@@ -317,26 +318,17 @@ function HomePage() {
               View all
             </Link>
           </div>
-          <div className="mt-6 space-y-3">
-            {announcements.length === 0 && (
-              <p className="rounded-2xl border border-slate-200/70 bg-white p-6 text-center text-sm leading-6 text-slate-600">
-                No announcements right now. Schedule changes and health advisories will appear here.
-              </p>
+          <div className="mt-6">
+            {announcements === null && (
+              <p className="text-center text-sm leading-6 text-slate-500">Loading latest updates…</p>
             )}
-            {announcements.map((a) => (
-              <article
-                key={a.id}
-                className="rounded-2xl border border-slate-200/70 bg-white p-5 text-center shadow-[0_8px_30px_rgba(15,60,90,0.06)]"
-              >
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
-                    {CATEGORY_LABELS[a.category]}
-                  </span>
-                  <h3 className="font-bold text-slate-900">{a.title}</h3>
-                </div>
-                <p className="mt-2 line-clamp-2 text-sm leading-6 text-slate-600">{a.body}</p>
-              </article>
-            ))}
+            {announcements !== null && (
+              <AnnouncementFeed
+                items={announcements}
+                toolbar={false}
+                emptyNote="No announcements right now. Schedule changes and health advisories will appear here."
+              />
+            )}
           </div>
         </section>
 

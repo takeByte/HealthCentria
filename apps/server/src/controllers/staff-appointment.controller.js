@@ -18,7 +18,16 @@ import { sendEmail } from '../utils/email.js';
 import { env } from '../config/env.js';
 import { notifyPatientEmail, notifyUser } from '../utils/notifications.js';
 import { sendVersionConflict, versionedUpdate } from './mvcc.controller.js';
+import { currentVersion } from '../utils/concurrency.js';
 import { TransactionAbort, runInTransaction } from '../utils/transaction.js';
+import { readEditOwner } from '../utils/edit-owner.js';
+import {
+  SECTION_LABELS,
+  VISIT_LOCK_SECTIONS,
+  locksByAppointment,
+  releaseVisitLocks,
+  sectionsHeldByOthers,
+} from '../services/visit-locks.js';
 
 const listQuery = z.object({
   status: z.enum(['pending', 'confirmed', 'declined', 'completed', 'cancelled']).optional(),
@@ -134,6 +143,31 @@ async function appointmentConflict(res, id, message) {
   });
 }
 
+/**
+ * 423 for a section another tab is already editing. 409 stays reserved for a
+ * stale version, so the UI can tell "wait for this person" from "reload".
+ */
+function fieldLocked(res, conflicts) {
+  const names = conflicts.map((c) => `${SECTION_LABELS[c.section] ?? c.section} (${c.heldBy})`);
+  return res.status(423).json({
+    success: false,
+    code: 'FIELD_LOCKED',
+    message: `${names.join(', ')} ${conflicts.length === 1 ? 'is' : 'are'} being edited by someone else. Wait for them to save or cancel, then try again.`,
+    sections: conflicts.map((c) => c.section),
+    heldBy: conflicts[0]?.heldBy ?? null,
+  });
+}
+
+/**
+ * Sections this request would actually change. Writing the same value back is
+ * not an edit, so it does not need the section lock.
+ */
+function changedVisitSections(before, data) {
+  return VISIT_LOCK_SECTIONS.filter(
+    (field) => data[field] !== undefined && data[field] !== (before[field] ?? ''),
+  );
+}
+
 export const queueAppointments = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = listQuery.safeParse(req.query);
@@ -155,7 +189,18 @@ export const queueAppointments = asyncHandler(async (req, res) => {
     .populate('updatedBy', 'fullName')
     .sort({ createdAt: -1, _id: -1 })
     .lean();
-  res.json({ success: true, appointments: appointments.map(present) });
+  // "Being edited by X" for the queue, in one extra query for the whole page.
+  const editing = await locksByAppointment(
+    appointments.map((a) => a._id),
+    req.user.id,
+  );
+  res.json({
+    success: true,
+    appointments: appointments.map((a) => ({
+      ...present(a),
+      editing: editing.get(String(a._id)) ?? null,
+    })),
+  });
 });
 
 export const confirmAppointment = asyncHandler(async (req, res) => {
@@ -279,6 +324,16 @@ export const completeAppointment = asyncHandler(async (req, res) => {
       'Only confirmed appointments can be completed. Reload the queue to see its current status.',
     );
   }
+  // Pessimistic pre-check: refuse to write a section another tab is typing in.
+  // The version guard below is still the guarantee; this is the courtesy.
+  const owner = readEditOwner(req);
+  const conflicts = await sectionsHeldByOthers({
+    appointmentId: req.params.id,
+    sections: changedVisitSections(before, parsed.data),
+    owner,
+  });
+  if (conflicts.length > 0) return fieldLocked(res, conflicts);
+
   const clinicalChanges = diffChanges([
     ['status', before.status, 'completed'],
     ['diagnosis', before.diagnosis ?? '', parsed.data.diagnosis],
@@ -338,6 +393,8 @@ export const completeAppointment = asyncHandler(async (req, res) => {
   }
   // Keep the calendar title/description in step with the completed status.
   void syncAppointmentToCalendar(appt).catch(() => {});
+  // The visit is saved, so this tab no longer needs to hold the sections.
+  void releaseVisitLocks({ appointmentId: req.params.id, owner }).catch(() => {});
   live.appointment(appt, req);
   res.json({ success: true, appointment: present(appt) });
 });
@@ -364,6 +421,16 @@ export const updateAppointmentRecord = asyncHandler(async (req, res) => {
     return appointmentConflict(res, req.params.id, 'Clinical notes can only be edited after the visit is completed.');
   }
 
+  // Pessimistic pre-check: another tab already typing into one of these
+  // sections gets a 423 instead of having its work overwritten.
+  const owner = readEditOwner(req);
+  const conflicts = await sectionsHeldByOthers({
+    appointmentId: req.params.id,
+    sections: changedVisitSections(before, parsed.data),
+    owner,
+  });
+  if (conflicts.length > 0) return fieldLocked(res, conflicts);
+
   const changes = diffChanges(
     ['diagnosis', 'prescription', 'visitNotes']
       .filter((field) => parsed.data[field] !== undefined)
@@ -375,29 +442,49 @@ export const updateAppointmentRecord = asyncHandler(async (req, res) => {
     if (parsed.data[field] !== undefined) patch[field] = parsed.data[field];
   }
 
-  // MVCC: compare version + write + increment version in ONE atomic MongoDB operation.
-  const result = await versionedUpdate({
-    Model: Appointment,
-    id: req.params.id,
-    extraFilter: { status: 'completed' },
-    expectedVersion: req.expectedVersion, // set by the v2 requireVersion middleware
-    changes: patch,
-    populate: APPOINTMENT_POPULATE,
+  // One transaction: the clinical update and its activity-log entry are saved
+  // together or not at all. Inside it, versionedUpdate() compares the version,
+  // writes and bumps it in one atomic operation. v2 clients send the version they
+  // loaded; v1 clients are pinned to the version read here, so a save landing in
+  // between makes the update miss instead of overwriting it.
+  const result = await runInTransaction(async (session) => {
+    const fresh = await Appointment.findById(req.params.id).session(session).lean();
+    if (!fresh) return { status: 'not_found' };
+    if (fresh.status !== 'completed') return { status: 'not_completed' };
+
+    const outcome = await versionedUpdate({
+      Model: Appointment,
+      id: req.params.id,
+      extraFilter: { status: 'completed' },
+      expectedVersion: req.expectedVersion ?? currentVersion(fresh, 'version'),
+      changes: patch,
+      populate: APPOINTMENT_POPULATE,
+      session,
+    });
+    if (outcome.status === 'ok') {
+      await logAppointment(req, 'record.update', outcome.doc, {
+        changes,
+        detail: `Clinical visit record edited after the visit (v${outcome.previousVersion} -> v${outcome.doc.version}).`,
+        session,
+      });
+    }
+    return outcome;
   });
   if (result.status === 'not_found') {
     return res.status(404).json({ success: false, message: 'Appointment not found.' });
+  }
+  if (result.status === 'not_completed') {
+    return appointmentConflict(res, req.params.id, 'Clinical notes can only be edited after the visit is completed.');
   }
   // Stale version (or the visit is no longer completed): nothing was written. Send the
   // latest copy back so the client can sync to it.
   if (result.status === 'conflict') return sendVersionConflict(res, result.current, present, 'visit record');
 
   const appt = result.doc;
-  await logAppointment(req, 'record.update', appt, {
-    changes,
-    detail: `Clinical visit record edited after the visit (v${result.previousVersion} -> v${appt.version}).`,
-  });
   // Keep the mirrored calendar entry's description in step.
   void syncAppointmentToCalendar(appt).catch(() => {});
+  // The record is saved, so this tab no longer needs to hold the sections.
+  void releaseVisitLocks({ appointmentId: req.params.id, owner }).catch(() => {});
 
   live.appointment(appt, req);
   res.json({ success: true, appointment: present(appt) });

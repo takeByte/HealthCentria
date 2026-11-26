@@ -11,12 +11,45 @@ import { verifySession } from '../utils/tokens.js';
  * from spraying many accounts. Only failed sign-ins are counted
  * (`skipSuccessfulRequests`).
  *
+ * Every limiter also says how many attempts are left, the same way the
+ * superadmin PIN lock does (see requireSuperPin.js): a capped request answers
+ * 429 with `attemptsLeft` and `retryAfterSeconds`, and routes where a failure
+ * means "wrong credentials" add those fields to the failure itself so the
+ * browser can warn before the lock.
+ *
  * Behind a reverse proxy set TRUST_PROXY in the server env; otherwise every
  * request appears to come from the proxy's IP.
  */
 
-function limitResponse(message) {
-  return { success: false, code: 'RATE_LIMITED', message };
+/** Attempts left in the current window, or undefined when no limiter ran. */
+export function attemptsLeft(req) {
+  const remaining = req.rateLimit?.remaining;
+  return typeof remaining === 'number' ? Math.max(0, remaining) : undefined;
+}
+
+/** Seconds until the limiter's window resets, or undefined when unknown. */
+export function retryAfterSeconds(req) {
+  const resetTime = req.rateLimit?.resetTime;
+  if (!(resetTime instanceof Date)) return undefined;
+  return Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000));
+}
+
+/**
+ * Body for a capped request. Kept in one place so every endpoint answers with
+ * the same shape and wording, including how long to wait.
+ */
+export function rateLimitHandler(message) {
+  return (req, res) => {
+    const retryAfter = retryAfterSeconds(req);
+    const minutes = retryAfter ? Math.max(1, Math.ceil(retryAfter / 60)) : null;
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: minutes ? `${message} Try again in ${minutes} minute(s).` : message,
+      attemptsLeft: attemptsLeft(req) ?? 0,
+      ...(retryAfter ? { retryAfterSeconds: retryAfter } : {}),
+    });
+  };
 }
 
 /**
@@ -36,7 +69,7 @@ export const loginLimiter = rateLimit({
   keyGenerator: loginAccountKey,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many sign-in attempts for this account. Try again in 15 minutes.'),
+  handler: rateLimitHandler('Too many sign-in attempts for this account.'),
   // The Vite dev proxy (and most PaaS proxies) add X-Forwarded-For even when
   // Express is not configured to trust it. Suppress that warning; TRUST_PROXY
   // is the documented switch for real deployments.
@@ -52,7 +85,7 @@ export const loginIpLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: false,
   legacyHeaders: false,
-  message: limitResponse('Too many sign-in attempts. Try again in 15 minutes.'),
+  handler: rateLimitHandler('Too many sign-in attempts from this network.'),
   validate: { xForwardedForHeader: false },
 });
 
@@ -63,7 +96,7 @@ export const passwordResetLimiter = rateLimit({
   limit: 8,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many password reset attempts. Try again in 15 minutes.'),
+  handler: rateLimitHandler('Too many password reset attempts.'),
   validate: { xForwardedForHeader: false },
 });
 
@@ -72,7 +105,7 @@ export const registerLimiter = rateLimit({
   limit: 10,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many registration attempts. Try again later.'),
+  handler: rateLimitHandler('Too many registration attempts.'),
   validate: { xForwardedForHeader: false },
 });
 
@@ -83,7 +116,7 @@ export const emailVerificationLimiter = rateLimit({
   limit: 20,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many verification attempts. Try again in 15 minutes.'),
+  handler: rateLimitHandler('Too many verification attempts.'),
   validate: { xForwardedForHeader: false },
 });
 
@@ -94,7 +127,7 @@ export const passwordChangeLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many password attempts. Try again in 15 minutes.'),
+  handler: rateLimitHandler('Too many password attempts.'),
   validate: { xForwardedForHeader: false },
 });
 
@@ -108,7 +141,7 @@ export const assistantLimiter = rateLimit({
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   keyGenerator: (req) => String(req.user?.id ?? 'anon'),
-  message: limitResponse('You have sent a lot of messages. Please wait a few minutes and try again.'),
+  handler: rateLimitHandler('You have sent a lot of messages.'),
   validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
 });
 
@@ -153,7 +186,7 @@ export const apiLimiter = rateLimit({
   skip: (req) => req.method === 'OPTIONS' || req.path === '/health',
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many requests. Please wait a minute and try again.'),
+  handler: rateLimitHandler('Too many requests.'),
   validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
 });
 
@@ -164,7 +197,7 @@ export const reportExportLimiter = rateLimit({
   keyGenerator: userOrIpKey,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many report exports. Please wait a few minutes and try again.'),
+  handler: rateLimitHandler('Too many report exports.'),
   validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
 });
 
@@ -178,7 +211,7 @@ export const backupExportLimiter = rateLimit({
   keyGenerator: userOrIpKey,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many backup exports. Please wait up to an hour and try again.'),
+  handler: rateLimitHandler('Too many backup exports.'),
   validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
 });
 
@@ -189,7 +222,7 @@ export const activityExportLimiter = rateLimit({
   keyGenerator: userOrIpKey,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('Too many activity log exports. Please wait up to an hour and try again.'),
+  handler: rateLimitHandler('Too many activity log exports.'),
   validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
 });
 
@@ -200,6 +233,6 @@ export const bookingLimiter = rateLimit({
   keyGenerator: userOrIpKey,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: limitResponse('You have sent many booking requests. Please wait a few minutes and try again.'),
+  handler: rateLimitHandler('You have sent many booking requests.'),
   validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
 });
