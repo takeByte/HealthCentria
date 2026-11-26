@@ -12,7 +12,7 @@ export const announcementRouter = Router();
 // Public feed — no login needed.
 announcementRouter.get('/', listAnnouncements);
 
-// Any staff with the capability can post and edit; only admin can delete.
+// Any staff with the capability can post, edit and delete.
 announcementRouter.post(
   '/',
   requireAuth,
@@ -27,4 +27,10 @@ announcementRouter.patch(
   requirePermission('announcements.manage'),
   updateAnnouncement,
 );
-announcementRouter.delete('/:id', requireAuth, requireRole('admin'), deleteAnnouncement);
+announcementRouter.delete(
+  '/:id',
+  requireAuth,
+  requireRole('staff', 'admin'),
+  requirePermission('announcements.manage'),
+  deleteAnnouncement,
+);

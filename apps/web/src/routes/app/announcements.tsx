@@ -2,10 +2,10 @@ import { useLiveRefresh } from '../../lib/realtime';
 import { createFileRoute } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { AnnouncementFeed } from '../../components/announcement-feed';
+import { AnnouncementFeed, AnnouncementFeedSkeleton } from '../../components/announcement-feed';
 import { DashboardShell } from '../../components/dashboard-shell';
 import { patientNav } from '../../components/patient-nav';
-import { EmptyNote, InlineNotice } from '../../components/app-ui';
+import { InlineNotice } from '../../components/app-ui';
 import { getSession } from '../../lib/auth';
 import { listAnnouncements, type Announcement } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
@@ -59,7 +59,7 @@ function PatientAnnouncements() {
         className="space-y-3"
       >
         {error && <InlineNotice>{error}</InlineNotice>}
-        {items === null && !error && <EmptyNote>Loading announcements…</EmptyNote>}
+        {items === null && !error && <AnnouncementFeedSkeleton rows={2} />}
         {items !== null && <AnnouncementFeed items={items} />}
       </motion.div>
     </DashboardShell>

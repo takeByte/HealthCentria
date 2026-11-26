@@ -30,7 +30,7 @@ export const PERMISSIONS = [
   {
     key: 'announcements.manage',
     label: 'Announcements',
-    description: 'Post and edit announcements.',
+    description: 'Post, edit and delete announcements.',
   },
   {
     key: 'reports.view',

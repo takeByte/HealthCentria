@@ -1,13 +1,13 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   Bookmark,
   Check,
   ChevronDown,
-  Megaphone,
   Pin,
   Search,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { CATEGORY_LABELS, type Announcement, type AnnouncementCategory } from '../lib/api';
 import { cn } from '../lib/utils';
@@ -21,9 +21,10 @@ const CATEGORY_STYLE: Record<Announcement['category'], string> = {
   general: 'bg-slate-500/10 text-slate-700 ring-slate-500/20',
 };
 
-const FILTERS: Array<{ key: 'all' | 'pinned' | AnnouncementCategory; label: string }> = [
+const FILTERS: Array<{ key: 'all' | 'pinned' | 'saved' | AnnouncementCategory; label: string }> = [
   { key: 'all', label: 'All' },
   { key: 'pinned', label: 'Pinned' },
+  { key: 'saved', label: 'Saved' },
   { key: 'schedule-change', label: 'Schedule Change' },
   { key: 'vaccination-day', label: 'Vaccination' },
   { key: 'health-advisory', label: 'Health Advisory' },
@@ -66,15 +67,22 @@ function saveBookmarks(ids: Set<string>) {
   }
 }
 
+/** Cheap equality for the measured-overflow set, so the effect stops looping. */
+function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const id of a) if (!b.has(id)) return false;
+  return true;
+}
+
 function CategoryTag({ category }: { category: AnnouncementCategory }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] ring-1 ring-inset',
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] ring-1 ring-inset',
         CATEGORY_STYLE[category],
       )}
     >
-      <Megaphone size={10} aria-hidden />
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />
       {CATEGORY_LABELS[category]}
     </span>
   );
@@ -106,29 +114,63 @@ export function AnnouncementFeed({
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'pinned' | AnnouncementCategory>('all');
-  const [sort, setSort] = useState<'newest' | 'oldest' | 'pinned'>('newest');
+  const [filter, setFilter] = useState<'all' | 'pinned' | 'saved' | AnnouncementCategory>('all');
+  const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
   const [bookmarks, setBookmarks] = useState<Set<string>>(readBookmarks);
+  // Which excerpts actually overflow their two lines at the current width. The
+  // "Read more" control is driven by this, not by the character count, so a
+  // short body never shows a button that expands nothing.
+  const bodyRefs = useRef(new Map<string, HTMLParagraphElement>());
+  const [overflowIds, setOverflowIds] = useState<ReadonlySet<string>>(new Set());
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = items.filter((a) => {
-      const matchesFilter =
-        filter === 'all' ||
-        (filter === 'pinned' ? a.pinned : a.category === filter);
+      if (filter === 'pinned' && !a.pinned) return false;
+      if (filter === 'saved' && !bookmarks.has(a.id)) return false;
+      if (filter !== 'all' && filter !== 'pinned' && filter !== 'saved' && a.category !== filter) return false;
       const matchesQuery =
         !q ||
         a.title.toLowerCase().includes(q) ||
         a.body.toLowerCase().includes(q) ||
         (a.authorName ?? '').toLowerCase().includes(q);
-      return matchesFilter && matchesQuery;
+      return matchesQuery;
     });
     return [...filtered].sort((a, b) => {
       if (sort === 'oldest') return new Date(a.publishedAt).getTime() - new Date(b.publishedAt).getTime();
-      if (sort === 'pinned' && a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      // Same order the server uses: pinned first, then newest. Without this,
+      // re-sorting here silently dropped a pinned post below newer ones.
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
     });
-  }, [items, query, filter, sort]);
+  }, [items, query, filter, sort, bookmarks]);
+
+  useEffect(() => {
+    const elements = bodyRefs.current;
+    const measure = () => {
+      setOverflowIds((current) => {
+        const next = new Set(current);
+        for (const [id, el] of elements) {
+          // An expanded body is no longer clamped; keep its flag so "Show
+          // less" stays available until it is collapsed and measured again.
+          if (id === openId) continue;
+          if (el.scrollHeight > el.clientHeight + 1) next.add(id);
+          else next.delete(id);
+        }
+        for (const id of next) if (!elements.has(id)) next.delete(id);
+        return sameIds(current, next) ? current : next;
+      });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const el of elements.values()) observer.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [visible, openId]);
 
   function toggleBookmark(id: string) {
     setBookmarks((current) => {
@@ -156,28 +198,55 @@ export function AnnouncementFeed({
   return (
     <div className="space-y-4">
       {toolbar && (
-        <div className="space-y-2.5">
-          <p className="text-right text-[11.5px] font-medium text-slate-500">
-            {visible.length} announcement{visible.length === 1 ? '' : 's'}
-            {visible.length !== items.length && ` of ${items.length}`}
-          </p>
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-            <div className="relative min-w-0 lg:flex-1">
+        <div className="space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
               <Search
                 size={17}
                 aria-hidden
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
               />
               <input
-                type="search"
+                type="text"
+                inputMode="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search announcements…"
                 aria-label="Search announcements by title, message or author"
-                className="h-11 w-full rounded-full border border-slate-200 bg-white pl-11 pr-4 text-[13.5px] text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--brand-deep)] focus:ring-2 focus:ring-[var(--brand-deep)]/20"
+                className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 text-[13.5px] text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--brand-deep)] focus:ring-2 focus:ring-[var(--brand-deep)]/20"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 active:scale-[0.95]"
+                >
+                  <X size={15} aria-hidden />
+                </button>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter announcements">
+            <label className="relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white pl-2.5 pr-1.5 text-[12.5px] font-medium text-slate-600">
+              <SlidersHorizontal size={14} aria-hidden className="text-slate-400" />
+              <span className="whitespace-nowrap">Sort by:</span>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as 'newest' | 'oldest')}
+                aria-label="Sort announcements"
+                className="h-8 cursor-pointer appearance-none rounded-md bg-transparent pr-6 text-[12.5px] font-semibold text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-deep)]/25"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+              <ChevronDown size={14} aria-hidden className="pointer-events-none absolute right-2 text-slate-500" />
+            </label>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <div
+              className="-mx-1 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-1 pb-0.5"
+              role="group"
+              aria-label="Filter announcements"
+            >
               {FILTERS.map((option) => {
                 const active = filter === option.key;
                 return (
@@ -187,7 +256,7 @@ export function AnnouncementFeed({
                     aria-pressed={active}
                     onClick={() => setFilter(option.key)}
                     className={cn(
-                      'inline-flex h-9 items-center rounded-full px-3.5 text-[12.5px] font-semibold transition-colors active:scale-[0.98]',
+                      'inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-[12.5px] font-semibold transition-colors active:scale-[0.98]',
                       active
                         ? 'bg-[var(--brand-deep)] text-white shadow-[0_8px_18px_-12px_rgba(13,71,161,0.8)]'
                         : 'border border-slate-200 bg-white text-slate-600 hover:border-[var(--brand-deep)]/30 hover:text-[var(--brand-deep)]',
@@ -199,33 +268,28 @@ export function AnnouncementFeed({
                 );
               })}
             </div>
-            <label className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white pl-2.5 pr-1.5 text-[12.5px] font-medium text-slate-600">
-              <SlidersHorizontal size={14} aria-hidden className="text-slate-400" />
-              <span className="whitespace-nowrap">Sort by:</span>
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as 'newest' | 'oldest' | 'pinned')}
-                aria-label="Sort announcements"
-                className="h-8 cursor-pointer appearance-none rounded-md bg-transparent pr-6 text-[12.5px] font-semibold text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-deep)]/25"
-              >
-                <option value="newest">Newest</option>
-                <option value="oldest">Oldest</option>
-                <option value="pinned">Pinned first</option>
-              </select>
-              <ChevronDown size={14} aria-hidden className="pointer-events-none absolute right-2 text-slate-500" />
-            </label>
+            <p aria-live="polite" className="shrink-0 text-[11.5px] font-medium text-slate-500">
+              {visible.length} announcement{visible.length === 1 ? '' : 's'}
+              {visible.length !== items.length && ` of ${items.length}`}
+            </p>
           </div>
         </div>
       )}
 
       {visible.length === 0 ? (
-        <EmptyNote className="px-5 py-6">No announcements match this search.</EmptyNote>
+        <EmptyNote className="px-5 py-6">
+          {filter === 'saved'
+            ? 'No saved announcements yet. Use the bookmark on a post to keep it here.'
+            : query.trim()
+              ? 'No announcements match this search.'
+              : 'No announcements in this category yet.'}
+        </EmptyNote>
       ) : (
         <div className="space-y-3">
           {visible.map((a) => {
             const open = collapsible && openId === a.id;
             const saved = bookmarks.has(a.id);
-            const canExpand = collapsible && a.body.length > 150;
+            const canExpand = collapsible && overflowIds.has(a.id);
             const bodyId = `announcement-body-${a.id}`;
             const thumbnail = (a.images ?? [])[0];
 
@@ -233,31 +297,17 @@ export function AnnouncementFeed({
               <article
                 key={a.id}
                 className={cn(
-                  'app-card overflow-hidden p-5 sm:p-6',
+                  'app-card overflow-hidden p-5 transition-shadow duration-200 hover:shadow-[0_1px_2px_rgba(15,23,42,0.05),0_24px_48px_-34px_rgba(15,23,42,0.4)] sm:p-6',
                   a.pinned && 'ring-1 ring-[var(--brand-deep)]/25',
                 )}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <CategoryTag category={a.category} />
-                    {a.pinned && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#fdf5e4] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#8a5a10] ring-1 ring-inset ring-[#e2c07a]/50">
-                        <Pin size={10} aria-hidden />
-                        Pinned
-                      </span>
-                    )}
-                  </div>
-                  {collapsible && (
-                    <button
-                      type="button"
-                      onClick={() => setOpenId(open ? null : a.id)}
-                      aria-expanded={open}
-                      aria-controls={bodyId}
-                      aria-label={open ? `Hide full text of ${a.title}` : `Show full text of ${a.title}`}
-                      className="-mr-1 flex size-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 active:scale-[0.97]"
-                    >
-                      <ChevronDown size={18} className={cn('transition-transform duration-200', open && 'rotate-180')} />
-                    </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <CategoryTag category={a.category} />
+                  {a.pinned && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#fdf5e4] px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[#8a5a10] ring-1 ring-inset ring-[#e2c07a]/50">
+                      <Pin size={10} aria-hidden />
+                      Pinned
+                    </span>
                   )}
                 </div>
 
@@ -268,6 +318,10 @@ export function AnnouncementFeed({
                     </h3>
                     <p
                       id={bodyId}
+                      ref={(el) => {
+                        if (el) bodyRefs.current.set(a.id, el);
+                        else bodyRefs.current.delete(a.id);
+                      }}
                       className={cn(
                         'mt-1.5 whitespace-pre-line text-[13.5px] leading-6 text-slate-600 [overflow-wrap:anywhere]',
                         !open && 'line-clamp-2',
@@ -371,6 +425,28 @@ export function AnnouncementFeed({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Placeholder cards shown while the first request is in flight. */
+export function AnnouncementFeedSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="space-y-3" role="status" aria-label="Loading announcements">
+      <span className="sr-only">Loading announcements…</span>
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} aria-hidden className="app-card animate-pulse p-5 sm:p-6">
+          <div className="h-4 w-28 rounded-full bg-slate-200/80" />
+          <div className="mt-4 h-5 w-2/3 rounded-md bg-slate-200/80" />
+          <div className="mt-3 h-3.5 w-full rounded bg-slate-100" />
+          <div className="mt-2 h-3.5 w-5/6 rounded bg-slate-100" />
+          <div className="mt-5 flex items-center gap-2.5 border-t border-slate-100 pt-3.5">
+            <div className="size-8 rounded-full bg-slate-200/80" />
+            <div className="h-3 w-36 rounded bg-slate-100" />
+            <div className="ml-auto size-6 rounded-lg bg-slate-100" />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

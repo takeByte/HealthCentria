@@ -70,6 +70,7 @@ function StaffAnnouncements() {
   const session = getSession();
   const today = getTodayService();
   const isAdmin = session?.role === 'admin';
+  const canManageAnnouncements = sessionCan(session, 'announcements.manage');
   const [items, setItems] = useState<Announcement[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [composer, setComposer] = useState<ComposerState | null>(null);
@@ -242,6 +243,7 @@ function StaffAnnouncements() {
     try {
       await deleteAnnouncement(id);
       setItems((l) => (l ?? []).filter((x) => x.id !== id));
+      flash('Announcement deleted.');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not delete. Try again.');
     } finally {
@@ -336,7 +338,7 @@ function StaffAnnouncements() {
                         Edit
                       </button>
                     )}
-                    {isAdmin && (
+                    {canManageAnnouncements && (
                       <button
                         type="button"
                         onClick={() => remove(a.id)}
@@ -359,7 +361,7 @@ function StaffAnnouncements() {
       )}
 
       <p className="text-[12.5px] leading-5 text-slate-500">
-        Publishing notifies registered patients by email and bell. Only admins can delete.
+        Publishing notifies registered patients by email and bell. Anyone with the announcements permission can edit or delete.
       </p>
 
       <AnimatePresence>
