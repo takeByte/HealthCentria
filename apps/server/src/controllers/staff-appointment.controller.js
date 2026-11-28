@@ -16,6 +16,7 @@ import { User } from '../models/user.model.js';
 import { hashPassword, isValidPassword } from '../utils/password.js';
 import { sendEmail } from '../utils/email.js';
 import { env } from '../config/env.js';
+import { buildWebUrl } from '../config/web-paths.js';
 import { notifyPatientEmail, notifyUser } from '../utils/notifications.js';
 import { sendVersionConflict, versionedUpdate } from './mvcc.controller.js';
 import { currentVersion } from '../utils/concurrency.js';
@@ -203,6 +204,7 @@ export const queueAppointments = asyncHandler(async (req, res) => {
   });
 });
 
+// BUSINESS LOGIC: pending -> confirmed (also mirrored to Google Calendar).
 export const confirmAppointment = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   // Atomic transition: only one request can move pending → confirmed. A second
@@ -232,7 +234,7 @@ export const confirmAppointment = asyncHandler(async (req, res) => {
     type: 'appointment-confirmed',
     title: `Confirmed: ${appt.service.name} on ${appt.day}`,
     body: 'Your appointment is confirmed. Please arrive on time and bring a valid ID.',
-    link: '/app/appointments',
+    link: 'patient-appointments',
   }).catch(() => {});
   notifyPatientEmail(
     appt.patient._id,
@@ -247,6 +249,7 @@ export const confirmAppointment = asyncHandler(async (req, res) => {
   res.json({ success: true, appointment: present(appt) });
 });
 
+// BUSINESS LOGIC: pending -> declined, a reason is required.
 export const declineAppointment = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = declineSchema.safeParse(req.body);
@@ -290,7 +293,7 @@ export const declineAppointment = asyncHandler(async (req, res) => {
     type: 'appointment-declined',
     title: `Declined: ${appt.service.name} on ${appt.day}`,
     body: `Reason: ${parsed.data.reason}`,
-    link: '/app/appointments',
+    link: 'patient-appointments',
   }).catch(() => {});
   notifyPatientEmail(
     appt.patient._id,
@@ -305,6 +308,7 @@ export const declineAppointment = asyncHandler(async (req, res) => {
   res.json({ success: true, appointment: present(appt) });
 });
 
+// BUSINESS LOGIC: confirmed -> completed, saving the clinical record.
 export const completeAppointment = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = completeSchema.safeParse(req.body ?? {});
@@ -400,10 +404,11 @@ export const completeAppointment = asyncHandler(async (req, res) => {
 });
 
 /**
- * PATCH /api/appointments/:id/record — correct the clinical notes on a visit
+ * PATCH /api/v1/appointments/:id/record — correct the clinical notes on a visit
  * that is already completed. Completion is still the only way to create the
  * record; this only edits it afterward (and logs every changed field).
  */
+// BUSINESS LOGIC: only a completed visit's record can be corrected.
 export const updateAppointmentRecord = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = recordEditSchema.safeParse(req.body ?? {});
@@ -553,6 +558,7 @@ export const lookupPatient = asyncHandler(async (req, res) => {
   res.json({ success: true, patient: publicPatient(user) });
 });
 
+// BUSINESS LOGIC: walk-in — find or create the patient and a confirmed visit for today.
 export const walkInAppointment = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = walkInSchema.safeParse(req.body);
@@ -722,7 +728,7 @@ export const walkInAppointment = asyncHandler(async (req, res) => {
   // Emails cannot be undone, so they go out only after the transaction has committed.
   if (newPatient?.email) {
     passwordSetup = 'emailed';
-    const base = String(env.CLIENT_URL).replace(/\/+$/, '');
+    const resetUrl = buildWebUrl(env.CLIENT_URL, 'forgot-password');
     const result = await sendEmail(
       newPatient.email,
       'Set up your HealthCentria account',
@@ -732,7 +738,7 @@ export const walkInAppointment = asyncHandler(async (req, res) => {
         'The Barangay Health Center registered you at the front desk and created a HealthCentria account for you.',
         'To use it, set your own password:',
         '',
-        '1. Open ' + base + '/forgot-password',
+        '1. Open ' + resetUrl,
         '2. Enter this email address and request a code',
         '3. Enter the 6-digit code we email you and choose your password',
         '',
@@ -755,7 +761,7 @@ export const walkInAppointment = asyncHandler(async (req, res) => {
 });
 
 /**
- * GET /api/appointments/calendar-link — staff/admin. The dashboard schedule
+ * GET /api/v1/appointments/calendar-link — staff/admin. The dashboard schedule
  * shows "Open in Google Calendar" only when the mirror is configured and on.
  * The calendar ID is not secret, but only people it is shared with can open it.
  */

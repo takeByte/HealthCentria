@@ -11,6 +11,8 @@ import { isGoogleConfigured, resolveGoogleCredentials } from '../utils/google-cr
 import { hashPassword, isValidPassword, PASSWORD_ERROR_MESSAGE, verifyPassword } from '../utils/password.js';
 import { avatarSchema } from '../utils/avatar.js';
 import { presentUser } from '../utils/present-user.js';
+import { externalLink } from '../hypermedia/link.js';
+import { buildNavigation } from '../navigation/navigation.js';
 import { signSession } from '../utils/tokens.js';
 import { logActivity } from '../services/activity.js';
 import { issueEmailVerification } from '../services/email-verification.js';
@@ -69,6 +71,15 @@ function attemptedEmail(value) {
   return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : '';
 }
 
+/**
+ * BUSINESS LOGIC: the account plus where it may go. The client renders what it
+ * is told instead of deciding from the role itself.
+ */
+function accountPayload(user) {
+  const account = presentUser(user);
+  return { user: account, navigation: buildNavigation(account) };
+}
+
 function requireDB(res) {
   if (mongoose.connection.readyState !== 1) {
     res.status(503).json({ success: false, message: 'Database is not connected. Try again later.' });
@@ -77,6 +88,7 @@ function requireDB(res) {
   return true;
 }
 
+// BUSINESS LOGIC: public self-registration always creates a patient account.
 export const register = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = registerSchema.safeParse(req.body);
@@ -136,7 +148,7 @@ export const register = asyncHandler(async (req, res) => {
     );
   }
 
-  res.status(201).json({ success: true, token: signSession(user), user: presentUser(user) });
+  res.status(201).json({ success: true, token: signSession(user), ...accountPayload(user) });
 });
 
 /**
@@ -158,6 +170,7 @@ function invalidSignIn(req) {
   };
 }
 
+// BUSINESS LOGIC: email + password sign-in (deactivated accounts are refused).
 export const login = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = loginSchema.safeParse(req.body);
@@ -213,11 +226,11 @@ export const login = asyncHandler(async (req, res) => {
     detail: `${user.role} signed in.`,
   });
 
-  res.json({ success: true, token: signSession(user), user: presentUser(user) });
+  res.json({ success: true, token: signSession(user), ...accountPayload(user) });
 });
 
 /**
- * POST /api/auth/logout — records the sign-out.
+ * POST /api/v1/auth/logout — records the sign-out.
  *
  * Sessions are stateless JWTs, so the server cannot revoke the token; the
  * client discards it. The entry is still the point: the log shows the end of
@@ -233,14 +246,14 @@ export const logout = asyncHandler(async (req, res) => {
   res.json({ success: true });
 });
 
-/** GET /api/auth/me — resolve the signed-in user from a Bearer token. */
+/** GET /api/v1/auth/me — resolve the signed-in user from a Bearer token. */
 export const me = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const user = await User.findById(req.user.id).lean();
   if (!user || !user.active) {
     return res.status(401).json({ success: false, message: 'Session is no longer valid. Log in again.' });
   }
-  res.json({ success: true, user: presentUser(user) });
+  res.json({ success: true, ...accountPayload(user) });
 });
 
 const updateMeSchema = z
@@ -273,7 +286,7 @@ const updateMeSchema = z
   );
 
 /**
- * PATCH /api/auth/me — let staff and admin edit their own display name and
+ * PATCH /api/v1/auth/me — let staff and admin edit their own display name and
  * contact number.
  *
  * Role, permissions, email and active state remain admin-managed in Staff
@@ -317,7 +330,7 @@ export const updateMe = asyncHandler(async (req, res) => {
     user.avatarUrl = parsed.data.avatarUrl;
   }
   if (changes.length === 0) {
-    return res.json({ success: true, user: presentUser(user) });
+    return res.json({ success: true, ...accountPayload(user) });
   }
 
   await user.save();
@@ -328,7 +341,7 @@ export const updateMe = asyncHandler(async (req, res) => {
     changes,
     detail: `Updated their own profile: ${changes.map(([field]) => field).join(', ')}.`,
   });
-  res.json({ success: true, user: presentUser(user) });
+  res.json({ success: true, ...accountPayload(user) });
 });
 
 const changePasswordSchema = z.object({
@@ -336,7 +349,7 @@ const changePasswordSchema = z.object({
   newPassword: z.string().refine(isValidPassword, PASSWORD_ERROR_MESSAGE),
 });
 
-/** POST /api/auth/change-password — self-service password change for every role. */
+/** POST /api/v1/auth/change-password — self-service password change for every role. */
 export const changePassword = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = changePasswordSchema.safeParse(req.body ?? {});
@@ -393,15 +406,31 @@ export const changePassword = asyncHandler(async (req, res) => {
   res.json({ success: true });
 });
 
-/** Redirect back to the SPA with either a session token or an error code. */
-function redirectToApp(res, params) {
-  const url = new URL('/auth/callback', env.CLIENT_URL);
-  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  res.redirect(url.toString());
+/**
+ * BUSINESS LOGIC: every way Google sign-in can fail, with the status and the
+ * wording any client should show.
+ */
+const GOOGLE_FAILURES = {
+  google_not_configured: [503, 'Google sign-in is not available right now.'],
+  google_config_changed: [409, 'Google sign-in settings changed. Please try again.'],
+  google_disabled: [403, 'Google sign-in is currently disabled. Log in with your email and password, or contact the health center.'],
+  google_denied: [400, 'Google sign-in was cancelled.'],
+  google_invalid_request: [400, 'That sign-in link is invalid or expired. Please try again.'],
+  google_invalid_state: [400, 'That sign-in link is invalid or expired. Please try again.'],
+  google_exchange_failed: [502, 'We could not verify your Google account. Please try again.'],
+  google_email_unverified: [403, 'Your Google email address is not verified.'],
+  google_account_mismatch: [409, 'This Google account is already linked to a different sign-in. Contact the front desk.'],
+  account_disabled: [403, 'This account has been disabled. Contact the front desk.'],
+  db_unavailable: [503, 'The service is temporarily unavailable. Try again shortly.'],
+};
+
+function googleFailure(res, code) {
+  const [status, message] = GOOGLE_FAILURES[code];
+  return res.status(status).json({ success: false, code, message });
 }
 
 /**
- * GET /api/auth/google/config — public config for the login button. Only the
+ * GET /api/v1/auth/google/config — public config for the login button. Only the
  * client ID is public by design; the secret never leaves the server.
  */
 export const googleConfig = asyncHandler(async (req, res) => {
@@ -411,52 +440,62 @@ export const googleConfig = asyncHandler(async (req, res) => {
   res.json({ success: true, clientId: isGoogleConfigured(credentials) ? credentials.clientId : '' });
 });
 
-/** GET /api/auth/google — kick off the consent flow. */
+/**
+ * GET /api/v1/auth/google — start the consent flow. Answers JSON with an
+ * `authorize` link (no 302), so each client opens Google in its own way.
+ */
 export const googleStart = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   // Resolved per request so admin changes apply without a restart.
   const credentials = await resolveGoogleCredentials();
-  if (!isGoogleConfigured(credentials)) {
-    return res.status(503).json({ success: false, message: 'Google sign-in is not configured.' });
-  }
+  if (!isGoogleConfigured(credentials)) return googleFailure(res, 'google_not_configured');
   // The login button sends the client ID it fetched from /config. If the active
   // credentials changed in the meantime, ask the page to refresh instead of
   // starting a flow with a mismatched client/secret pair.
   const requestedClientId = typeof req.query.client_id === 'string' ? req.query.client_id : '';
   if (requestedClientId && requestedClientId !== credentials.clientId) {
-    return redirectToApp(res, { error: 'google_config_changed' });
+    return googleFailure(res, 'google_config_changed');
   }
-  // Admins can switch Google sign-in off from Settings. Redirect back with an
-  // error code instead of sending the user through Google's consent screen.
-  if (!(await isGoogleSignInEnabled())) {
-    return redirectToApp(res, { error: 'google_disabled' });
-  }
+  // Admins can switch Google sign-in off from Settings.
+  if (!(await isGoogleSignInEnabled())) return googleFailure(res, 'google_disabled');
   // Signed, short-lived state guards the callback against CSRF.
   const state = jwt.sign({ purpose: 'google_oauth_state' }, env.JWT_SECRET, { expiresIn: '10m' });
-  res.redirect(buildGoogleAuthUrl({ state, credentials }));
+  const authorizationUrl = buildGoogleAuthUrl({ state, credentials });
+  res.json({
+    success: true,
+    message: 'Continue to Google to choose an account.',
+    authorizationUrl,
+    _links: { authorize: externalLink(authorizationUrl) },
+  });
 });
 
-/** GET /api/auth/google/callback — Google redirects here with `code` + `state`. */
+/**
+ * POST /api/v1/auth/google/callback — body { code, state, error }: the values
+ * Google appended to the client's return address. Answers like a normal sign-in.
+ */
 export const googleCallback = asyncHandler(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
   // Resolved again at callback time: never assume the credentials used at start.
   const credentials = await resolveGoogleCredentials();
-  if (!isGoogleConfigured(credentials)) return redirectToApp(res, { error: 'google_not_configured' });
+  if (!isGoogleConfigured(credentials)) return googleFailure(res, 'google_not_configured');
   // Re-checked here too: a flow started before the admin flipped the switch
   // must not complete afterwards.
-  if (!(await isGoogleSignInEnabled())) return redirectToApp(res, { error: 'google_disabled' });
+  if (!(await isGoogleSignInEnabled())) return googleFailure(res, 'google_disabled');
 
-  const { code, state, error } = req.query;
-  if (error) return redirectToApp(res, { error: 'google_denied' });
+  const { code, state, error } = req.body ?? {};
+  if (error) return googleFailure(res, 'google_denied');
   if (typeof code !== 'string' || typeof state !== 'string') {
-    return redirectToApp(res, { error: 'google_invalid_request' });
+    return googleFailure(res, 'google_invalid_request');
   }
 
   try {
-    jwt.verify(state, env.JWT_SECRET);
+    // Only a state this endpoint pair issued is accepted, not any signed token.
+    if (jwt.verify(state, env.JWT_SECRET).purpose !== 'google_oauth_state') throw new Error('wrong purpose');
   } catch {
-    return redirectToApp(res, { error: 'google_invalid_state' });
+    return googleFailure(res, 'google_invalid_state');
   }
 
-  if (mongoose.connection.readyState !== 1) return redirectToApp(res, { error: 'db_unavailable' });
+  if (mongoose.connection.readyState !== 1) return googleFailure(res, 'db_unavailable');
 
   let profile;
   try {
@@ -466,28 +505,29 @@ export const googleCallback = asyncHandler(async (req, res) => {
     profile = await verifyGoogleIdToken(tokens.id_token, credentials.clientId);
   } catch (err) {
     console.error('Google OAuth failed:', err instanceof Error ? err.message : 'unknown error');
-    return redirectToApp(res, { error: 'google_exchange_failed' });
+    return googleFailure(res, 'google_exchange_failed');
   }
 
   const email = typeof profile.email === 'string' ? profile.email.toLowerCase() : '';
   const googleId = typeof profile.sub === 'string' ? profile.sub : '';
   if (!email || !googleId || profile.email_verified !== true) {
-    return redirectToApp(res, { error: 'google_email_unverified' });
+    return googleFailure(res, 'google_email_unverified');
   }
 
+  // BUSINESS LOGIC: match the Google identity to an account, or create a patient.
   const [byGoogleId, byEmail] = await Promise.all([
     User.findOne({ googleId }),
     User.findOne({ email }),
   ]);
   if (byGoogleId && byEmail && !byGoogleId._id.equals(byEmail._id)) {
-    return redirectToApp(res, { error: 'google_account_mismatch' });
+    return googleFailure(res, 'google_account_mismatch');
   }
   let user = byGoogleId || byEmail;
   if (user) {
-    if (!user.active) return redirectToApp(res, { error: 'account_disabled' });
+    if (!user.active) return googleFailure(res, 'account_disabled');
     // Do not let a different Google identity take over an existing account.
     if (user.googleId && user.googleId !== googleId) {
-      return redirectToApp(res, { error: 'google_account_mismatch' });
+      return googleFailure(res, 'google_account_mismatch');
     }
 
     // Link Google to an existing local account the first time it's used.
@@ -517,5 +557,5 @@ export const googleCallback = asyncHandler(async (req, res) => {
     });
   }
 
-  return redirectToApp(res, { token: signSession(user) });
+  res.json({ success: true, token: signSession(user), ...accountPayload(user) });
 });

@@ -69,7 +69,7 @@ function scheduleLabel(config) {
   return `daily at ${timeLabel(config.hour)}`;
 }
 
-/** GET /api/admin/settings/backup — schedule, last run and files on disk. */
+/** GET /api/v1/admin/settings/backup — schedule, last run and files on disk. */
 export const getBackupSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const [doc, files] = await Promise.all([
@@ -90,7 +90,7 @@ const updateSchema = z
   })
   .refine((value) => Object.keys(value).length > 0, { message: 'Nothing to update.' });
 
-/** PUT /api/admin/settings/backup — save the schedule (superadmin PIN). */
+/** PUT /api/v1/admin/settings/backup — save the schedule (superadmin PIN). */
 export const updateBackupSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 
@@ -138,7 +138,7 @@ export const updateBackupSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...present(doc, files) });
 });
 
-/** POST /api/admin/settings/backup/run — write a snapshot immediately. */
+/** POST /api/v1/admin/settings/backup/run — write a snapshot immediately. */
 export const runBackupNow = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 
@@ -165,7 +165,7 @@ export const runBackupNow = asyncHandler(async (req, res) => {
   }
 });
 
-/** GET /api/admin/settings/backup/download/:name — download one snapshot. */
+/** GET /api/v1/admin/settings/backup/download/:name — download one snapshot. */
 export const downloadBackup = asyncHandler(async (req, res) => {
   const { name } = req.params;
   if (!isValidBackupName(name)) {
@@ -181,7 +181,7 @@ export const downloadBackup = asyncHandler(async (req, res) => {
   res.download(target, name);
 });
 
-/** DELETE /api/admin/settings/backup/:name — remove a snapshot (PIN). */
+/** DELETE /api/v1/admin/settings/backup/:name — remove a snapshot (PIN). */
 export const removeBackup = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const { name } = req.params;

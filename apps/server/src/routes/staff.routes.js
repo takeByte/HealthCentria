@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { createStaff, listStaff, updateStaff } from '../controllers/staff.controller.js';
 import { requireAuth, requireRole } from '../middleware/requireAuth.js';
 import { requireSuperPin } from '../middleware/requireSuperPin.js';
+import { idempotent, requireVersion } from '../middleware/concurrency.js';
 import { User } from '../models/user.model.js';
 import { effectivePermissions } from '../utils/permissions.js';
 
@@ -62,6 +63,7 @@ staffRouter.post(
   '/',
   (req, res, next) =>
     requireSuperPin(`Staff account created: ${req.body?.email ?? 'new account'}`, SU_OPTIONS)(req, res, next),
+  idempotent,
   createStaff,
 );
-staffRouter.patch('/:id', gateSensitiveUpdate, updateStaff);
+staffRouter.patch('/:id', requireVersion, gateSensitiveUpdate, updateStaff);

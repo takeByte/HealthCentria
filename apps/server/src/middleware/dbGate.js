@@ -10,7 +10,7 @@ import { env } from '../config/env.js';
  * until the connection is up, bounded by a per-process grace window
  * (`DB_WAIT_MS`) so a cold or unreachable Atlas cannot queue requests forever.
  *
- * The port is still opened immediately: probes and /api/health never wait.
+ * The port is still opened immediately: probes and /api/v1/health never wait.
  *
  * The grace window starts at process start. Once it has passed (or no
  * connection is expected, e.g. a placeholder URI), requests fail fast with
@@ -36,8 +36,9 @@ function waitForConnection(ms) {
 }
 
 export async function dbGate(req, res, next) {
-  // Probes must answer even while the DB is down; cors answers preflights.
-  if (req.method === 'OPTIONS' || req.path === '/health') return next();
+  // Probes, the entry point and navigation must answer even while the DB is down
+  // (navigation reports 503 itself when it needs the account); cors answers preflights.
+  if (req.method === 'OPTIONS' || ['/', '/health', '/navigation'].includes(req.path)) return next();
   if (mongoose.connection.readyState === 1) return next();
 
   // Wait for whatever is left of the grace window. This covers the handshake

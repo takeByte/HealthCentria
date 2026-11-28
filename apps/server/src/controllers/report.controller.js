@@ -363,7 +363,7 @@ export const patientList = asyncHandler(async (req, res) => {
   res.json({ success: true, ...meta, ...totals, rows });
 });
 
-// GET /api/reports/export.pdf — authenticated PDF download with header/footer.
+// GET /api/v1/reports/export.pdf — authenticated PDF download with header/footer.
 export const exportReportPdf = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 
@@ -434,7 +434,7 @@ function csvCell(value) {
 }
 
 /**
- * GET /api/reports/visits-per-service/export — the same report as a CSV file.
+ * GET /api/v1/reports/visits-per-service/export — the same report as a CSV file.
  * Staff and admins only, matching the chart endpoint.
  */
 export const exportVisitsPerServiceCsv = asyncHandler(async (req, res) => {
@@ -470,7 +470,7 @@ export const exportVisitsPerServiceCsv = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/reports/visits-per-service/sheets — the same report written to a
+ * POST /api/v1/reports/visits-per-service/sheets — the same report written to a
  * new tab in the export spreadsheet. Staff and admins, like the CSV.
  */
 export const exportVisitsPerServiceSheets = asyncHandler(async (req, res) => {
@@ -525,7 +525,7 @@ export const overview = asyncHandler(async (req, res) => {
   res.json(out);
 });
 
-/** GET /api/reports/export-recipients — who can be picked to receive a PDF link. */
+/** GET /api/v1/reports/export-recipients — who can be picked to receive a PDF link. */
 export const listExportRecipients = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   res.set('Cache-Control', 'no-store');
@@ -533,7 +533,7 @@ export const listExportRecipients = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/reports/visits-per-service/pdf?days= — body { recipients: [userId] }.
+ * POST /api/v1/reports/visits-per-service/pdf?days= — body { recipients: [userId] }.
  * Returns the PDF; it is also uploaded to Google Drive and the link emailed to
  * the superadmin and the picked staff/admins (outcome in X-Drive-* headers).
  */

@@ -11,6 +11,7 @@ import { removeAppointmentFromCalendar } from '../services/google-calendar.js';
 import { todayYMD } from '../utils/service-schedule.js';
 import { logActivity, snapshotChanges } from '../services/activity.js';
 import { presentUser } from '../utils/present-user.js';
+import { buildNavigation } from '../navigation/navigation.js';
 import { avatarSchema } from '../utils/avatar.js';
 import { prefAllows } from '../utils/notifications.js';
 import { sendVersionConflict, versionedUpdate } from './mvcc.controller.js';
@@ -261,7 +262,7 @@ export const getPatient = asyncHandler(async (req, res) => {
 });
 
 /**
- * GET /api/appointments/:id/visit — everything the "complete visit" page needs:
+ * GET /api/v1/appointments/:id/visit — everything the "complete visit" page needs:
  * the appointment, the patient's profile and medical profile, and their other
  * visits. Reachable with the appointments permission, so a staff member who can
  * complete visits can see the patient they are treating.
@@ -294,7 +295,7 @@ export const getVisitContext = asyncHandler(async (req, res) => {
   });
 });
 
-/** GET /api/patients/profile — the signed-in patient's own chart. */
+/** GET /api/v1/patients/profile — the signed-in patient's own chart. */
 export const getMyProfile = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const user = await User.findById(req.user.id).lean();
@@ -307,7 +308,7 @@ export const getMyProfile = asyncHandler(async (req, res) => {
   res.json({ success: true, patient: presentProfile(user) });
 });
 
-/** PATCH /api/patients/:id — staff/admin corrections to a patient chart. */
+/** PATCH /api/v1/patients/:id — staff/admin corrections to a patient chart. */
 export const updatePatientRecord = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   if (!mongoose.isValidObjectId(req.params.id)) {
@@ -393,7 +394,7 @@ export const updatePatientRecord = asyncHandler(async (req, res) => {
 });
 
 /**
- * PATCH /api/patients/:id/medical — staff/admin replace a patient's medical
+ * PATCH /api/v1/patients/:id/medical — staff/admin replace a patient's medical
  * profile (blood type, allergies, conditions, medications, immunizations).
  * Patients only ever read it. The activity log records which sections changed,
  * never the clinical values themselves.
@@ -472,7 +473,7 @@ function presentEmailPrefs(user) {
   };
 }
 
-/** GET /api/patients/email-preferences — the signed-in patient's optional-email switches. */
+/** GET /api/v1/patients/email-preferences — the signed-in patient's optional-email switches. */
 export const getMyEmailPrefs = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const user = await User.findById(req.user.id).select('emailPrefs active').lean();
@@ -483,7 +484,7 @@ export const getMyEmailPrefs = asyncHandler(async (req, res) => {
 });
 
 /**
- * PUT /api/patients/email-preferences — switch announcement or appointment
+ * PUT /api/v1/patients/email-preferences — switch announcement or appointment
  * emails on or off. Verification and password-reset codes are never affected.
  */
 export const updateMyEmailPrefs = asyncHandler(async (req, res) => {
@@ -512,7 +513,8 @@ export const updateMyEmailPrefs = asyncHandler(async (req, res) => {
   res.json({ success: true, preferences: presentEmailPrefs(user) });
 });
 
-/** PUT /api/patients/profile — patient completes their own profile. */
+// BUSINESS LOGIC: completing the profile unlocks booking.
+/** PUT /api/v1/patients/profile — patient completes their own profile. */
 export const updateMyProfile = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = profileSchema.safeParse(req.body);
@@ -577,11 +579,13 @@ export const updateMyProfile = asyncHandler(async (req, res) => {
   });
 
   live.patient(user._id, req);
-  res.json({ success: true, user: presentUser(user) });
+  // Completing the profile changes which screens are open to this patient.
+  const account = presentUser(user);
+  res.json({ success: true, user: account, navigation: buildNavigation(account) });
 });
 
 /**
- * POST /api/patients/:id/delete — admin only, superadmin PIN + email approval (route).
+ * POST /api/v1/patients/:id/delete — admin only, superadmin PIN + email approval (route).
  *
  * The account becomes an anonymous "Deleted patient" placeholder instead of
  * disappearing, so appointments that reference it (and the report counts built

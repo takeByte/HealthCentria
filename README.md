@@ -30,6 +30,22 @@ pnpm dev:server   # http://localhost:5000
 pnpm dev:web      # http://localhost:5173
 ```
 
+## API
+
+Every endpoint is served under the versioned base path **`http://localhost:5000/api/v1`**.
+
+- `GET /api/v1` is the entry point; every JSON response carries `_links` (HATEOAS) with
+  the next steps (`href`, `method`, and `screen` when a step belongs to a screen).
+- The server decides navigation: `GET /api/v1/navigation` returns the screens the caller
+  may open, the menu and where to go otherwise. The web app maps screen names to pages
+  in `apps/web/src/lib/navigation.ts`; a mobile or desktop client maps the same names.
+- Nothing redirects (no 302). Google sign-in and Google Drive return the browser to the
+  web app, which posts the code to the API. Add these **Authorized redirect URIs** in the
+  Google Cloud console: `http://localhost:5173/auth/callback` (sign-in) and
+  `http://localhost:5173/admin/google-drive/callback` (Drive).
+- Edits (PATCH) must send the record's `version`; creates accept an `Idempotency-Key` header.
+- File exports (CSV, PDF, ZIP) answer with the file itself; failures are JSON.
+
 ## CAPTCHA (reCAPTCHA v2)
 
 Login and registration are protected by a server-verified reCAPTCHA v2 checkbox

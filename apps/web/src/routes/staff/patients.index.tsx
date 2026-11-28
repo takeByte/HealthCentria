@@ -1,10 +1,9 @@
 import { useLiveRefresh } from '../../lib/realtime';
-import { createFileRoute, Link, redirect } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Search, UserCheck, UserX, Users } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import {
   EmptyNote,
   InlineNotice,
@@ -20,8 +19,8 @@ import { PATIENTS_FLASH_KEY } from '../../components/delete-patient';
 import { getSession } from '../../lib/auth';
 import { listPatients, type PatientSummary } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
-import { sessionCan } from '../../lib/permissions';
 import { cn } from '../../lib/utils';
+import { screenPath } from '../../lib/navigation';
 
 const PATIENT_STATUS_FILTERS = ['all', 'active', 'inactive'] as const;
 type PatientStatusFilter = (typeof PATIENT_STATUS_FILTERS)[number];
@@ -32,10 +31,6 @@ export const Route = createFileRoute('/staff/patients/')({
       ? (search.status as PatientStatusFilter)
       : undefined,
   }),
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'patients.manage')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: PatientsList,
 });
 
@@ -141,8 +136,6 @@ function PatientsList() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div
         {...rise}
@@ -159,7 +152,7 @@ function PatientsList() {
               : `${visible.length} patient${visible.length === 1 ? '' : 's'} in this view · ${summary.active} active`}
           </p>
         </div>
-        <Link to="/staff/walk-in" className={`${primaryButton} h-10 px-4 text-[13px]`}>
+        <Link to={screenPath('staff-walk-in')} className={`${primaryButton} h-10 px-4 text-[13px]`}>
           Register a walk-in
         </Link>
       </motion.div>
@@ -252,7 +245,7 @@ function PatientsList() {
         {visible.map((p) => (
           <Link
             key={p.id}
-            to="/staff/patients/$patientId"
+            to={screenPath('staff-patient-record')}
             params={{ patientId: p.id }}
             className="app-card group flex items-center gap-3.5 p-4 transition-colors hover:border-[var(--brand-deep)]/30 hover:bg-white active:scale-[0.995]"
           >

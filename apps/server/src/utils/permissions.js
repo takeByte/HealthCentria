@@ -6,6 +6,7 @@
  * legacy record created before this feature existed — treat it as unrestricted
  * so existing accounts keep working after the upgrade.
  */
+// BUSINESS LOGIC: the staff capability catalog.
 export const PERMISSIONS = [
   {
     key: 'appointments.manage',

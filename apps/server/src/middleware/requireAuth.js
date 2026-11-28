@@ -10,6 +10,7 @@ import { hasPermission } from '../utils/permissions.js';
  * user means a deactivated account, a demoted staff member, or a password reset
  * takes effect on the next request instead of when the token expires.
  */
+// BUSINESS LOGIC: who is calling (token checked against the live account).
 export async function requireAuth(req, res, next) {
   const header = req.headers.authorization ?? '';
   const [scheme, token] = header.split(' ');
@@ -56,6 +57,7 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+// BUSINESS LOGIC: role-based access (patient / staff / admin).
 export function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
@@ -71,6 +73,7 @@ export function requireRole(...roles) {
  * permission takes effect immediately, even for an already signed-in staff
  * member. Any one of the listed permissions is enough.
  */
+// BUSINESS LOGIC: staff capabilities granted by an admin.
 export function requirePermission(...required) {
   return async (req, res, next) => {
     if (!req.user) {

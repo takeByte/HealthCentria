@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { ActivityFeed } from '../../components/activity-log';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import { PageHero, StatusPill } from '../../components/app-ui';
 import { getSession } from '../../lib/auth';
 import { getTodayService } from '../../lib/schedule';
@@ -25,8 +24,6 @@ function StaffActivity() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}

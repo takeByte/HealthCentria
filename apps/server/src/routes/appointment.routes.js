@@ -17,6 +17,7 @@ import {
   releaseVisitLocksHandler,
 } from '../controllers/visit-lock.controller.js';
 import { requireAuth, requirePermission, requireRole } from '../middleware/requireAuth.js';
+import { idempotent, requireVersion } from '../middleware/concurrency.js';
 import { bookingLimiter } from '../middleware/rateLimit.js';
 import { requireCompleteProfile } from '../middleware/requireCompleteProfile.js';
 
@@ -24,7 +25,7 @@ export const appointmentRouter = Router();
 
 // Patients book and manage their own requests. Booking is the only patient
 // action gated by profile completion; viewing and cancelling stay available.
-appointmentRouter.post('/', requireAuth, requireRole('patient'), bookingLimiter, requireCompleteProfile, bookAppointment);
+appointmentRouter.post('/', requireAuth, requireRole('patient'), bookingLimiter, requireCompleteProfile, idempotent, bookAppointment);
 appointmentRouter.get('/mine', requireAuth, requireRole('patient'), myAppointments);
 appointmentRouter.patch('/:id/cancel', requireAuth, requireRole('patient'), cancelAppointment);
 
@@ -59,6 +60,7 @@ appointmentRouter.post(
   requireAuth,
   requireRole('staff', 'admin'),
   requirePermission('walkin.manage'),
+  idempotent,
   walkInAppointment,
 );
 appointmentRouter.patch(
@@ -89,6 +91,7 @@ appointmentRouter.patch(
   requireAuth,
   requireRole('staff', 'admin'),
   requirePermission('appointments.manage', 'patients.manage'),
+  requireVersion,
   updateAppointmentRecord,
 );
 // Pessimistic section locks for the visit record screen. The screen claims all

@@ -4,12 +4,12 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronDown, LayoutGrid, Search } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { patientNav } from '../../components/patient-nav';
 import { EmptyNote, InlineNotice, secondaryButton, cardPadding } from '../../components/app-ui';
 import { getSession } from '../../lib/auth';
 import { listServices, validDates, type Service } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
 import { cn } from '../../lib/utils';
+import { screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/app/services')({
   component: PatientServices,
@@ -94,7 +94,7 @@ function ServiceCard({ service }: { service: Service }) {
             </p>
           )}
           <Link
-            to="/app/appointments/new"
+            to={screenPath('patient-book-appointment')}
             search={{ service: service.id }}
             className={`${secondaryButton} mt-3 h-9 px-3.5 text-[13px]`}
           >
@@ -164,8 +164,6 @@ function PatientServices() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
     >
       <motion.div
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
@@ -253,7 +251,7 @@ function PatientServices() {
                         <p className="mt-0.5 text-[12px] text-[var(--brand-deep)]">{s.scheduleText}</p>
                       </div>
                       <Link
-                        to="/app/appointments/new"
+                        to={screenPath('patient-book-appointment')}
                         search={{ service: s.id }}
                         className="shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-semibold text-[var(--brand-deep)] transition-colors hover:bg-[var(--brand-deep)]/10 active:scale-[0.97]"
                       >

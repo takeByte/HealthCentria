@@ -14,14 +14,17 @@ import { serviceRouter } from './service.routes.js';
 import { settingsRouter } from './settings.routes.js';
 import { approvalRouter } from './su-approval.routes.js';
 import { assistantRouter } from './assistant.routes.js';
-import { v2Router } from './v2.routes.js';
+import { navigationRouter } from './navigation.routes.js';
+import { getApiRoot } from '../controllers/navigation.controller.js';
 import { syncRouter } from './sync.routes.js';
 
+/** Everything here is served under /api/v1 (see app.js). */
 export const apiRouter = Router();
 
+// Entry point (GET /api/v1) and server-driven navigation.
+apiRouter.get('/', getApiRoot);
+apiRouter.use('/navigation', navigationRouter);
 apiRouter.use('/auth', authRouter);
-// v2: same resources as v1 with version-checked edits and idempotent creates.
-apiRouter.use('/v2', v2Router);
 apiRouter.use('/sync', syncRouter);
 apiRouter.use('/assistant', assistantRouter);
 apiRouter.use('/activity', activityRouter);

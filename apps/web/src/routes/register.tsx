@@ -7,7 +7,6 @@ import { PublicHeader } from '../components/public-header';
 import { Button } from '../components/ui/button';
 import {
   AuthError,
-  clearSession,
   confirmEmailVerification,
   DuplicateEmailError,
   isValidEmail,
@@ -22,6 +21,7 @@ import { getPublicSettings } from '../lib/api';
 import appLogo from '../assets/E-Kalinga_Logo.png';
 import loginImage1 from '../assets/login-image1.jpg';
 import loginImage2 from '../assets/login-image2.jpg';
+import { destination, screenPath } from '../lib/navigation';
 
 export const Route = createFileRoute('/register')({
   component: RegisterComponent,
@@ -143,6 +143,8 @@ function RegisterComponent() {
   const [resending, setResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const recaptchaRef = useRef<ReCAPTCHA>(null);
+  // Where the API said to go after registering; used once step 3 is finished.
+  const nextScreen = useRef<string | undefined>(undefined);
   const headingRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(false);
 
@@ -253,15 +255,9 @@ function RegisterComponent() {
     };
 
     try {
-      const session = await registerPatient(payload);
-      if (!session.token) {
-        // No token means the API never answered, so no real account was created
-        // and no verification email could be sent. Don't pretend it worked.
-        clearSession();
-        throw new AuthError(
-          'We could not reach the server, so your account was not created. Check that the server is running, then try again.',
-        );
-      }
+      const { links } = await registerPatient(payload);
+      // BUSINESS LOGIC: the API names the next screen in _links.next.
+      nextScreen.current = links.next?.screen;
       // The account exists now; show the verification step before the
       // dashboard instead of sending the user straight there.
       setVerifyError(null);
@@ -299,7 +295,7 @@ function RegisterComponent() {
     setVerifyNotice('');
     try {
       await confirmEmailVerification(trimmed);
-      await navigate({ to: '/app/dashboard' });
+      await navigate({ to: destination(nextScreen.current) });
     } catch (err) {
       setVerifyError(err instanceof AuthError ? err.message : 'That code is not valid. Try again.');
     } finally {
@@ -514,12 +510,12 @@ function RegisterComponent() {
                     <div className="space-y-1.5 pt-1 text-center text-sm">
                       <p className="text-slate-600">
                         Already registered?{' '}
-                        <Link to="/login" className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
+                        <Link to={screenPath('login')} className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
                           Log in
                         </Link>
                       </p>
                       <p>
-                        <Link to="/" className="text-slate-500 underline-offset-4 hover:underline">
+                        <Link to={screenPath('home')} className="text-slate-500 underline-offset-4 hover:underline">
                           ← Back to home
                         </Link>
                       </p>
@@ -555,7 +551,7 @@ function RegisterComponent() {
                       {duplicate && (
                         <p role="alert" className="mt-1.5 text-sm text-destructive">
                           Email already registered.{' '}
-                          <Link to="/login" className="font-medium underline underline-offset-4">
+                          <Link to={screenPath('login')} className="font-medium underline underline-offset-4">
                             Log in?
                           </Link>
                         </p>
@@ -675,7 +671,7 @@ function RegisterComponent() {
                     <div className="space-y-1.5 pt-1 text-center text-sm">
                       <p className="text-slate-600">
                         Already registered?{' '}
-                        <Link to="/login" className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
+                        <Link to={screenPath('login')} className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
                           Log in
                         </Link>
                       </p>
@@ -762,7 +758,7 @@ function RegisterComponent() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => void navigate({ to: '/app/dashboard' })}
+                        onClick={() => void navigate({ to: destination(nextScreen.current) })}
                         className="text-slate-500 underline-offset-4 hover:text-slate-700 hover:underline"
                       >
                         Skip for now

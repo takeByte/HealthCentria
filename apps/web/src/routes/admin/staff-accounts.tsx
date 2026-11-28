@@ -3,7 +3,6 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, LoaderCircle, Plus, Search, ShieldCheck, UserCheck, Users, UserX, X } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { adminNav } from '../../components/ops-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -304,8 +303,6 @@ function StaffAccounts() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={adminNav}
-      notificationsTo="/staff/notifications"
       mainClassName="max-w-4xl"
     >
       <motion.div {...rise} transition={riseTransition} className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">

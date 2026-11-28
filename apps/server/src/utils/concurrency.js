@@ -5,7 +5,7 @@
  * `version` field (announcements, patients/users, appointments) use `field = 'version'`;
  * collections that still use Mongoose's hidden counter (services) use the default `__v`.
  *
- * The API v2 write routes require the client to send the version it loaded (`version` in
+ * The API's edit routes require the client to send the version it loaded (`version` in
  * the body). If the stored version has moved on, somebody else saved first, so we answer 409
  * instead of silently overwriting their change ("lost update"). The race between this check
  * and the save itself is closed either by Mongoose (save() carries the version in its filter)
@@ -23,8 +23,8 @@ export function currentVersion(doc, field = '__v') {
 
 /**
  * True when the request may go ahead. Sends the 409 itself and returns false when
- * the client's version is out of date. v1 requests carry no version and are left
- * to Mongoose's save-time check, exactly as before.
+ * the client's version is out of date. Calls that carry no version (internal
+ * callers) are left to Mongoose's save-time check.
  *
  * @param {import('express').Request & { expectedVersion?: number }} req
  * @param {string} [field] which field holds the version ('__v' or 'version')

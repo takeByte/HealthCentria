@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { getSession } from './auth';
+import { API_URL } from './config';
 
 /**
  * Live updates, in three layers:
@@ -29,7 +30,6 @@ type Listener = (info: {
   reason: LiveReason;
 }) => void;
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
 const FALLBACK_POLL_MS = 60_000;
 const FOCUS_MIN_HIDDEN_MS = 3_000;
 const TOPICS: LiveTopic[] = ['appointments', 'notifications', 'announcements', 'services', 'patients'];

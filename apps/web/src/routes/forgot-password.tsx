@@ -18,6 +18,7 @@ import { cn } from '../lib/utils';
 import appLogo from '../assets/E-Kalinga_Logo.png';
 import loginImage1 from '../assets/login-image1.jpg';
 import loginImage2 from '../assets/login-image2.jpg';
+import { screenPath } from '../lib/navigation';
 
 export const Route = createFileRoute('/forgot-password')({
   component: ForgotPasswordComponent,
@@ -401,7 +402,7 @@ function ForgotPasswordComponent() {
                     {notice || 'Your password has been reset.'}
                   </p>
                   <Link
-                    to="/login"
+                    to={screenPath('login')}
                     className="inline-flex h-10 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[var(--brand-bright)] to-[var(--brand-deep)] text-base font-medium text-white transition-opacity hover:opacity-95 active:scale-[0.97]"
                   >
                     Back to log in
@@ -414,12 +415,12 @@ function ForgotPasswordComponent() {
               <div className="mt-4 space-y-1.5 pt-1 text-center text-sm">
                 <p className="text-slate-600">
                   Remembered it?{' '}
-                  <Link to="/login" className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
+                  <Link to={screenPath('login')} className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
                     Log in
                   </Link>
                 </p>
                 <p>
-                  <Link to="/" className="text-slate-500 underline-offset-4 hover:underline">
+                  <Link to={screenPath('home')} className="text-slate-500 underline-offset-4 hover:underline">
                     ← Back to home
                   </Link>
                 </p>

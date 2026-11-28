@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env.js';
+import { buildWebUrl } from '../config/web-paths.js';
 import { User } from '../models/user.model.js';
 import { logActivity } from '../services/activity.js';
 import { sendEmail } from '../utils/email.js';
@@ -89,7 +90,6 @@ async function describeActor(req) {
 /** Asks the superadmin to approve; resolves true only when the email was handed off. */
 async function sendApprovalRequest(req, label, who, token) {
   const to = String(env.SU_EMAIL ?? '').trim();
-  const base = String(env.CLIENT_URL).replace(/\/+$/, '');
   const text = [
     'An admin entered the superadmin PIN and is waiting for your confirmation in HealthCentria.',
     '',
@@ -99,7 +99,7 @@ async function sendApprovalRequest(req, label, who, token) {
     `From IP: ${req.ctx?.ip ?? 'unknown'}`,
     '',
     'Review it and press Confirm or Deny:',
-    `${base}/approve/${token}`,
+    buildWebUrl(env.CLIENT_URL, 'approve-change', { token }),
     '',
     `The link works once and expires in ${APPROVAL_TTL_MS / 60000} minutes. Nothing changes until you confirm.`,
     'If this was not you or you did not expect it, press Deny and change SU_PIN in the server .env.',
@@ -252,6 +252,7 @@ async function requestApproval(req, res, what, fingerprint) {
  *   emailApproval: false makes a route PIN-only for everyone (no confirmation email).
  *   notify: false skips the after-the-fact notice to SU_EMAIL.
  */
+// BUSINESS LOGIC: sensitive changes need the superadmin PIN (and an email approval).
 export function requireSuperPin(label, options = {}) {
   return async (req, res, next) => {
     const what = typeof label === 'function' ? label(req) : label;

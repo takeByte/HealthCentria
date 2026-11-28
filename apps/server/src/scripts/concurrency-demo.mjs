@@ -84,32 +84,32 @@ try {
 
   // ============ A. version checks ============
   console.log('\nA. Version checks (lost updates)');
-  let r = await call('GET', `/api/patients/${patient.id}`, { token: adminToken });
+  let r = await call('GET', `/api/v1/patients/${patient.id}`, { token: adminToken });
   const v0 = r.data.patient.version;
   check('patient record carries a version', Number.isInteger(v0), JSON.stringify(r.data).slice(0, 80));
 
-  r = await call('PATCH', `/api/v2/patients/${patient.id}`, { token: adminToken, body: { address: 'First edit', version: v0 } });
-  check('v2 edit with the current version succeeds', r.status === 200 && r.data.patient.address === 'First edit', `${r.status}`);
+  r = await call('PATCH', `/api/v1/patients/${patient.id}`, { token: adminToken, body: { address: 'First edit', version: v0 } });
+  check('edit with the current version succeeds', r.status === 200 && r.data.patient.address === 'First edit', `${r.status}`);
   const v1 = r.data?.patient?.version;
   check('version moves forward after a save', v1 === v0 + 1, `v0=${v0} v1=${v1}`);
 
-  r = await call('PATCH', `/api/v2/patients/${patient.id}`, { token: adminToken, body: { address: 'Stale edit', version: v0 } });
-  check('v2 edit with a STALE version is refused (409 EDIT_CONFLICT)', r.status === 409 && r.data.code === 'EDIT_CONFLICT', `${r.status} ${r.data?.code}`);
+  r = await call('PATCH', `/api/v1/patients/${patient.id}`, { token: adminToken, body: { address: 'Stale edit', version: v0 } });
+  check('edit with a STALE version is refused (409 EDIT_CONFLICT)', r.status === 409 && r.data.code === 'EDIT_CONFLICT', `${r.status} ${r.data?.code}`);
   const stored = await User.findById(patient.id).lean();
   check('the stale edit did not overwrite the saved data', stored.address === 'First edit');
 
-  r = await call('PATCH', `/api/v2/patients/${patient.id}`, { token: adminToken, body: { address: 'No version' } });
-  check('v2 edit without a version is refused (400 VERSION_REQUIRED)', r.status === 400 && r.data.code === 'VERSION_REQUIRED', `${r.status} ${r.data?.code}`);
+  r = await call('PATCH', `/api/v1/patients/${patient.id}`, { token: adminToken, body: { address: 'No version' } });
+  check('edit without a version is refused (400 VERSION_REQUIRED)', r.status === 400 && r.data.code === 'VERSION_REQUIRED', `${r.status} ${r.data?.code}`);
 
-  r = await call('PATCH', `/api/patients/${patient.id}`, { token: adminToken, body: { address: 'Legacy v1 edit' } });
-  check('v1 (old clients) still works without a version', r.status === 200 && r.data.patient.address === 'Legacy v1 edit', `${r.status}`);
+  r = await call('PATCH', `/api/v1/patients/${patient.id}`, { token: adminToken, body: { address: 'Unversioned edit' } });
+  check('every edit route demands a version (no unguarded path is left)', r.status === 400 && r.data.code === 'VERSION_REQUIRED', `${r.status}`);
 
   // two editors at the same instant with the same starting version
-  r = await call('GET', `/api/patients/${patient.id}`, { token: adminToken });
+  r = await call('GET', `/api/v1/patients/${patient.id}`, { token: adminToken });
   const vr = r.data.patient.version;
   const [r1, r2] = await Promise.all([
-    call('PATCH', `/api/v2/patients/${patient.id}`, { token: adminToken, body: { address: 'Editor ONE', version: vr } }),
-    call('PATCH', `/api/v2/patients/${patient.id}`, { token: adminToken, body: { address: 'Editor TWO', version: vr } }),
+    call('PATCH', `/api/v1/patients/${patient.id}`, { token: adminToken, body: { address: 'Editor ONE', version: vr } }),
+    call('PATCH', `/api/v1/patients/${patient.id}`, { token: adminToken, body: { address: 'Editor TWO', version: vr } }),
   ]);
   const codes = [r1.status, r2.status].sort();
   check('two simultaneous edits from the same version: exactly one wins, one gets 409', codes[0] === 200 && codes[1] === 409, JSON.stringify(codes));
@@ -117,15 +117,15 @@ try {
   // ============ A2. MVCC `version` on announcements ============
   console.log('\nA2. MVCC version field (announcements)');
   const { Announcement } = await import(base + 'models/announcement.model.js');
-  r = await call('POST', '/api/v2/announcements', { token: adminToken, body: { title: 'Task', body: 'v0 text', category: 'general' }, headers: { 'Idempotency-Key': 'mvcc-key-aaaaaaaaaaaaaaaa-1' } });
+  r = await call('POST', '/api/v1/announcements', { token: adminToken, body: { title: 'Task', body: 'v0 text', category: 'general' }, headers: { 'Idempotency-Key': 'mvcc-key-aaaaaaaaaaaaaaaa-1' } });
   const annId = r.data?.announcement?.id;
   let raw = await Announcement.collection.findOne({ _id: new mongoose.Types.ObjectId(annId) });
   check('new announcement is stored with version 0 in the database', raw?.version === 0, `stored=${raw?.version}`);
 
   // User A and User B both open it at version 0
   const [ra, rb] = [
-    () => call('PATCH', `/api/v2/announcements/${annId}`, { token: adminToken, body: { body: 'edit by A', version: 0 } }),
-    () => call('PATCH', `/api/v2/announcements/${annId}`, { token: adminToken, body: { body: 'edit by B', version: 0 } }),
+    () => call('PATCH', `/api/v1/announcements/${annId}`, { token: adminToken, body: { body: 'edit by A', version: 0 } }),
+    () => call('PATCH', `/api/v1/announcements/${annId}`, { token: adminToken, body: { body: 'edit by B', version: 0 } }),
   ];
   const rbRes = await rb(); // B saves first
   check('B saves from v0: 200 and version becomes 1', rbRes.status === 200 && rbRes.data.announcement.version === 1, `${rbRes.status}`);
@@ -138,13 +138,13 @@ try {
   check('A did not overwrite anything (still version 1)', raw.version === 1 && raw.body === 'edit by B');
 
   // sync endpoint: detect change and fetch latest
-  r = await call('GET', `/api/sync/announcements/${annId}?since=0`, { token: adminToken });
+  r = await call('GET', `/api/v1/sync/announcements/${annId}?since=0`, { token: adminToken });
   check('sync with old version reports changed + latest data', r.data?.changed === true && r.data.version === 1 && r.data.announcement?.body === 'edit by B', JSON.stringify(r.data).slice(0, 100));
-  r = await call('GET', `/api/sync/announcements/${annId}?since=1`, { token: adminToken });
+  r = await call('GET', `/api/v1/sync/announcements/${annId}?since=1`, { token: adminToken });
   check('sync with current version reports unchanged (no data sent)', r.data?.changed === false && r.data.version === 1 && !r.data.announcement);
 
   // simultaneous saves from the same version: exactly one wins, version goes up by exactly 1
-  const race = await Promise.all([1, 2, 3, 4, 5].map((n) => call('PATCH', `/api/v2/announcements/${annId}`, { token: adminToken, body: { body: `racer ${n}`, version: 1 } })));
+  const race = await Promise.all([1, 2, 3, 4, 5].map((n) => call('PATCH', `/api/v1/announcements/${annId}`, { token: adminToken, body: { body: `racer ${n}`, version: 1 } })));
   const wins = race.filter((x) => x.status === 200).length;
   const losses = race.filter((x) => x.status === 409).length;
   raw = await Announcement.collection.findOne({ _id: new mongoose.Types.ObjectId(annId) });
@@ -153,7 +153,7 @@ try {
 
   // legacy document without a version field is treated as version 0
   const legacy = await Announcement.collection.insertOne({ title: 'Legacy', body: 'no version', category: 'general', images: [], pinned: false, active: true, publishedAt: new Date(), createdAt: new Date(), updatedAt: new Date() });
-  r = await call('PATCH', `/api/v2/announcements/${legacy.insertedId}`, { token: adminToken, body: { body: 'migrated by edit', version: 0 } });
+  r = await call('PATCH', `/api/v1/announcements/${legacy.insertedId}`, { token: adminToken, body: { body: 'migrated by edit', version: 0 } });
   check('legacy document (no version field) accepts version 0 and becomes version 1', r.status === 200 && r.data.announcement.version === 1, `${r.status}`);
 
   // ============ A3. MVCC `version` on patients, medical profile and visits ============
@@ -167,30 +167,30 @@ try {
   check('new patient is stored with a visible version field = 0', (await rawUser(pt.id)).version === 0, `v=${(await rawUser(pt.id)).version}`);
 
   // patient record: B saves first, A (stale) is refused and gets the latest chart back
-  r = await call('PATCH', `/api/v2/patients/${pt.id}`, { token: adminToken, body: { address: 'Address by B', version: 0 } });
+  r = await call('PATCH', `/api/v1/patients/${pt.id}`, { token: adminToken, body: { address: 'Address by B', version: 0 } });
   check('patient record: save from v0 -> 200, version 1', r.status === 200 && r.data.patient.version === 1, `${r.status}`);
   check('patient record: database stores version 1', (await rawUser(pt.id)).version === 1);
-  r = await call('PATCH', `/api/v2/patients/${pt.id}`, { token: adminToken, body: { address: 'Address by A', version: 0 } });
+  r = await call('PATCH', `/api/v1/patients/${pt.id}`, { token: adminToken, body: { address: 'Address by A', version: 0 } });
   check('patient record: stale save -> 409 with the latest chart', r.status === 409 && r.data.current?.version === 1 && r.data.current?.address === 'Address by B', `${r.status} ${JSON.stringify(r.data).slice(0, 90)}`);
   check('patient record: stale save wrote nothing', (await rawUser(pt.id)).address === 'Address by B' && (await rawUser(pt.id)).version === 1);
 
   // medical profile
   const med = (extra) => ({ bloodType: 'O+', allergies: ['Penicillin'], conditions: [], medications: [], immunizations: [], ...extra });
-  r = await call('PATCH', `/api/v2/patients/${pt.id}/medical`, { token: adminToken, body: { ...med({}), version: 1 } });
+  r = await call('PATCH', `/api/v1/patients/${pt.id}/medical`, { token: adminToken, body: { ...med({}), version: 1 } });
   check('medical: save from v1 -> 200, version 2', r.status === 200 && r.data.patient.version === 2 && r.data.patient.medical.allergies[0] === 'Penicillin', `${r.status} ${JSON.stringify(r.data).slice(0, 80)}`);
-  r = await call('PATCH', `/api/v2/patients/${pt.id}/medical`, { token: adminToken, body: { ...med({ allergies: ['Latex'] }), version: 1 } });
+  r = await call('PATCH', `/api/v1/patients/${pt.id}/medical`, { token: adminToken, body: { ...med({ allergies: ['Latex'] }), version: 1 } });
   check('medical: stale save -> 409 with latest medical data', r.status === 409 && r.data.current?.version === 2 && r.data.current?.medical?.allergies?.[0] === 'Penicillin', `${r.status}`);
-  const medRace = await Promise.all([1, 2, 3, 4, 5].map((n) => call('PATCH', `/api/v2/patients/${pt.id}/medical`, { token: adminToken, body: { ...med({ conditions: [`c${n}`] }), version: 2 } })));
+  const medRace = await Promise.all([1, 2, 3, 4, 5].map((n) => call('PATCH', `/api/v1/patients/${pt.id}/medical`, { token: adminToken, body: { ...med({ conditions: [`c${n}`] }), version: 2 } })));
   check('medical: 5 simultaneous saves from v2 -> exactly one wins', medRace.filter((x) => x.status === 200).length === 1 && medRace.filter((x) => x.status === 409).length === 4, medRace.map((x) => x.status).join(','));
   check('medical: version went up by exactly 1 (now 3)', (await rawUser(pt.id)).version === 3, `v=${(await rawUser(pt.id)).version}`);
 
   // legacy documents without a version field
   await User.collection.updateOne({ _id: pt._id }, { $unset: { version: 1 } });
-  r = await call('PATCH', `/api/v2/patients/${pt.id}`, { token: adminToken, body: { address: 'After legacy', version: 0 } });
+  r = await call('PATCH', `/api/v1/patients/${pt.id}`, { token: adminToken, body: { address: 'After legacy', version: 0 } });
   check('legacy patient (no version field) accepts version 0 -> becomes 1', r.status === 200 && (await rawUser(pt.id)).version === 1, `${r.status} v=${(await rawUser(pt.id)).version}`);
   const legacyStaff = await User.create({ email: 'legacy-staff@scratch.test', passwordHash: pw, role: 'staff', fullName: 'Legacy Staff' });
   await User.collection.updateOne({ _id: legacyStaff._id }, { $unset: { version: 1 } });
-  r = await call('PATCH', `/api/v2/staff-accounts/${legacyStaff.id}`, { token: adminToken, body: { fullName: 'Legacy Renamed', version: 0 } });
+  r = await call('PATCH', `/api/v1/staff-accounts/${legacyStaff.id}`, { token: adminToken, body: { fullName: 'Legacy Renamed', version: 0 } });
   check('legacy staff account (save() path, no version field) still saves', r.status === 200, `${r.status} ${JSON.stringify(r.data).slice(0, 100)}`);
 
   // visits: two staff complete the same confirmed visit at the same moment
@@ -199,8 +199,8 @@ try {
   const visit = await mkVisit();
   check('new visit is stored with version 0', (await rawAppt(visit.id)).version === 0);
   const both = await Promise.all([
-    call('PATCH', `/api/appointments/${visit.id}/complete`, { token: adminToken, body: { diagnosis: 'Dx from A', prescription: 'rx A', visitNotes: '' } }),
-    call('PATCH', `/api/appointments/${visit.id}/complete`, { token: adminToken, body: { diagnosis: 'Dx from B', prescription: 'rx B', visitNotes: '' } }),
+    call('PATCH', `/api/v1/appointments/${visit.id}/complete`, { token: adminToken, body: { diagnosis: 'Dx from A', prescription: 'rx A', visitNotes: '' } }),
+    call('PATCH', `/api/v1/appointments/${visit.id}/complete`, { token: adminToken, body: { diagnosis: 'Dx from B', prescription: 'rx B', visitNotes: '' } }),
   ]);
   const completeStatuses = both.map((x) => x.status).sort();
   check('complete visit: two simultaneous completes -> one 200, one 409', completeStatuses[0] === 200 && completeStatuses[1] === 409, JSON.stringify(completeStatuses));
@@ -210,19 +210,19 @@ try {
   check('complete visit: database version is 1 and holds exactly one set of notes', vRaw.version === 1 && /^Dx from [AB]$/.test(vRaw.diagnosis), `v=${vRaw.version}`);
 
   // visit record edits (the clinical notes on a completed visit)
-  r = await call('PATCH', `/api/v2/appointments/${visit.id}/record`, { token: adminToken, body: { diagnosis: 'Corrected by B', version: 1 } });
+  r = await call('PATCH', `/api/v1/appointments/${visit.id}/record`, { token: adminToken, body: { diagnosis: 'Corrected by B', version: 1 } });
   check('visit record: save from v1 -> 200, version 2', r.status === 200 && r.data.appointment.version === 2, `${r.status}`);
-  r = await call('PATCH', `/api/v2/appointments/${visit.id}/record`, { token: adminToken, body: { diagnosis: 'Corrected by A', version: 1 } });
+  r = await call('PATCH', `/api/v1/appointments/${visit.id}/record`, { token: adminToken, body: { diagnosis: 'Corrected by A', version: 1 } });
   check('visit record: stale save -> 409 with latest notes (version 2)', r.status === 409 && r.data.current?.version === 2 && r.data.current?.diagnosis === 'Corrected by B', `${r.status} ${JSON.stringify(r.data).slice(0, 90)}`);
-  const recRace = await Promise.all([1, 2, 3, 4, 5].map((n) => call('PATCH', `/api/v2/appointments/${visit.id}/record`, { token: adminToken, body: { visitNotes: `race ${n}`, version: 2 } })));
+  const recRace = await Promise.all([1, 2, 3, 4, 5].map((n) => call('PATCH', `/api/v1/appointments/${visit.id}/record`, { token: adminToken, body: { visitNotes: `race ${n}`, version: 2 } })));
   check('visit record: 5 simultaneous saves from v2 -> exactly one wins', recRace.filter((x) => x.status === 200).length === 1 && recRace.filter((x) => x.status === 409).length === 4, recRace.map((x) => x.status).join(','));
   check('visit record: version went up by exactly 1 (now 3)', (await rawAppt(visit.id)).version === 3);
 
   // confirm / decline race on a pending visit
   const pending = await Appointment.create({ patient: pt._id, service: service._id, day: day3, date: new Date(day3 + 'T12:00:00Z'), status: 'pending', timePreference: 'any', createdBy: admin._id });
   const cd = await Promise.all([
-    call('PATCH', `/api/appointments/${pending.id}/confirm`, { token: adminToken }),
-    call('PATCH', `/api/appointments/${pending.id}/decline`, { token: adminToken, body: { reason: 'Full' } }),
+    call('PATCH', `/api/v1/appointments/${pending.id}/confirm`, { token: adminToken }),
+    call('PATCH', `/api/v1/appointments/${pending.id}/decline`, { token: adminToken, body: { reason: 'Full' } }),
   ]);
   check('confirm vs decline at once: one wins, the other gets 409 + latest visit', cd.filter((x) => x.status === 200).length === 1 && cd.find((x) => x.status === 409)?.data?.current?.version === 1, cd.map((x) => x.status).join(','));
   check('confirm/decline: database version is exactly 1', (await rawAppt(pending.id)).version === 1);
@@ -232,20 +232,20 @@ try {
   const nextMonday = (() => { const d = new Date(); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); return d.toISOString().slice(0, 10); })();
   const bookBody = { serviceId: service.id, day: nextMonday, timePreference: 'any', notes: '' };
   const key1 = 'test-key-aaaaaaaaaaaaaaaa-0001';
-  r = await call('POST', '/api/v2/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': key1 } });
+  r = await call('POST', '/api/v1/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': key1 } });
   check('first booking succeeds (201)', r.status === 201, `${r.status} ${JSON.stringify(r.data).slice(0, 100)}`);
   const firstId = r.data?.appointment?.id;
-  r = await call('POST', '/api/v2/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': key1 } });
+  r = await call('POST', '/api/v1/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': key1 } });
   check('repeat with the same key returns the SAME booking (replay)', r.status === 201 && r.data.appointment.id === firstId && r.replay === 'true', `${r.status} replay=${r.replay}`);
   const key2 = 'test-key-bbbbbbbbbbbbbbbb-0002';
-  const burst = await Promise.all([1, 2, 3].map(() => call('POST', '/api/v2/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': key2 } })));
+  const burst = await Promise.all([1, 2, 3].map(() => call('POST', '/api/v1/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': key2 } })));
   const created = burst.filter((x) => x.status === 201 && x.replay !== 'true').length;
   check('three simultaneous requests with one key create only ONE booking', created === 1, burst.map((x) => `${x.status}${x.replay ? 'R' : ''}`).join(','));
   const count = await Appointment.countDocuments({ patient: patient._id });
   check('database holds exactly 2 bookings (key1 and key2), not 5', count === 2, `count=${count}`);
-  r = await call('POST', '/api/v2/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': 'test-key-cccccccccccccccc-0003' } });
+  r = await call('POST', '/api/v1/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': 'test-key-cccccccccccccccc-0003' } });
   check('a deliberate second booking with a NEW key is allowed', r.status === 201);
-  check('a bad key format is rejected', (await call('POST', '/api/v2/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': 'x' } })).status === 400);
+  check('a bad key format is rejected', (await call('POST', '/api/v1/appointments', { token: patientToken, body: bookBody, headers: { 'Idempotency-Key': 'x' } })).status === 400);
 
   // ============ C. transactions ============
   console.log('\nC. All-or-nothing actions (transactions)');
@@ -262,16 +262,16 @@ try {
     if (first?.action === 'appointment.complete') throw new Error('injected failure');
     return realCreate(docs, ...rest);
   };
-  r = await call('PATCH', `/api/appointments/${toComplete.id}/complete`, { token: adminToken, body: { diagnosis: 'Should roll back', prescription: 'x', visitNotes: 'x' } });
+  r = await call('PATCH', `/api/v1/appointments/${toComplete.id}/complete`, { token: adminToken, body: { diagnosis: 'Should roll back', prescription: 'x', visitNotes: 'x' } });
   let after = await Appointment.findById(toComplete.id).lean();
   check('complete-visit: a failure part-way leaves the visit untouched (rollback)', after.status === 'confirmed' && !after.diagnosis, `status=${after.status} dx=${after.diagnosis} http=${r.status}`);
   AuditLog.create = realCreate;
 
-  r = await call('PATCH', `/api/appointments/${toComplete.id}/complete`, { token: adminToken, body: { diagnosis: 'Real diagnosis', prescription: 'Rest', visitNotes: 'Ok' } });
+  r = await call('PATCH', `/api/v1/appointments/${toComplete.id}/complete`, { token: adminToken, body: { diagnosis: 'Real diagnosis', prescription: 'Rest', visitNotes: 'Ok' } });
   after = await Appointment.findById(toComplete.id).lean();
   const logs = await AuditLog.countDocuments({ appointment: toComplete._id, action: { $in: ['appointment.complete', 'record.update'] } });
   check('complete-visit: normal run commits the visit and both log entries', r.status === 200 && after.status === 'completed' && logs === 2, `http=${r.status} status=${after.status} logs=${logs}`);
-  r = await call('PATCH', `/api/appointments/${toComplete.id}/complete`, { token: adminToken, body: { diagnosis: 'Again' } });
+  r = await call('PATCH', `/api/v1/appointments/${toComplete.id}/complete`, { token: adminToken, body: { diagnosis: 'Again' } });
   check('complete-visit: completing twice is refused (409)', r.status === 409, `${r.status}`);
 
   // C2: walk-in with a NEW patient; break the second log and confirm no account and no visit remain
@@ -282,7 +282,7 @@ try {
     if (first?.action === 'patient.create') throw new Error('injected failure');
     return realCreate(docs, ...rest);
   };
-  r = await call('POST', '/api/v2/appointments/walk-in', {
+  r = await call('POST', '/api/v1/appointments/walk-in', {
     token: adminToken, body: { serviceId: service.id, newPatient: { fullName: 'Rollback Test Person' } },
     headers: { 'Idempotency-Key': 'walkin-key-aaaaaaaaaaaaaaa-1' },
   });
@@ -291,7 +291,7 @@ try {
     `users ${usersBefore}->${await User.countDocuments()} appts ${apptsBefore}->${await Appointment.countDocuments()} http=${r.status}`);
   AuditLog.create = realCreate;
   // Retry with the SAME key as the failed attempt: a failure must not be remembered.
-  r = await call('POST', '/api/v2/appointments/walk-in', {
+  r = await call('POST', '/api/v1/appointments/walk-in', {
     token: adminToken, body: { serviceId: service.id, newPatient: { fullName: 'Walk In Person' } },
     headers: { 'Idempotency-Key': 'walkin-key-aaaaaaaaaaaaaaa-1' },
   });

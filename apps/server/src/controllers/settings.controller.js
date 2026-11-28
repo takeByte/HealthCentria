@@ -32,7 +32,7 @@ async function present(doc) {
 }
 
 /**
- * GET /api/settings/public — unauthenticated on purpose: the login page needs
+ * GET /api/v1/settings/public — unauthenticated on purpose: the login page needs
  * this to hide the Google button before the user ever tries it.
  */
 export const getPublicSettings = asyncHandler(async (req, res) => {
@@ -50,7 +50,7 @@ export const getPublicSettings = asyncHandler(async (req, res) => {
   });
 });
 
-/** GET /api/settings — admin view, including whether Google is configured at all. */
+/** GET /api/v1/settings — admin view, including whether Google is configured at all. */
 export const getSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const doc = await AppSettings.findOne({ key: SETTINGS_KEY }).lean();
@@ -68,7 +68,7 @@ const updateSchema = z
   })
   .refine((data) => Object.keys(data).length > 0);
 
-/** PATCH /api/settings — flip a switch. Upserts, so the first change creates the row. */
+/** PATCH /api/v1/settings — flip a switch. Upserts, so the first change creates the row. */
 export const updateSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = updateSchema.safeParse(req.body);

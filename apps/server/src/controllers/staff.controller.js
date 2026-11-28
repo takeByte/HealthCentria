@@ -65,6 +65,7 @@ export const listStaff = asyncHandler(async (req, res) => {
   res.json({ success: true, accounts: users.map(present) });
 });
 
+// BUSINESS LOGIC: only admins create staff/admin accounts.
 export const createStaff = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = createSchema.safeParse(req.body);

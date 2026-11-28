@@ -6,6 +6,7 @@ import { CardHeading, EmptyNote, InlineNotice, StatusChip, chipButton, panel } f
 import { getCalendarLink, queueAppointments, type StaffAppointment } from '../lib/api';
 import { getTodayService } from '../lib/schedule';
 import { cn } from '../lib/utils';
+import { screenPath } from '../lib/navigation';
 
 /**
  * Month calendar of the clinic's appointments, built from the app's own data
@@ -332,7 +333,7 @@ export function ClinicSchedule({ className }: { className?: string }) {
               </p>
             )}
             <Link
-              to="/staff/appointments"
+              to={screenPath('staff-appointments')}
               className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--brand-deep)] hover:underline hover:underline-offset-4"
             >
               {dayPending > 0 ? 'Review pending in Appointments' : 'Open Appointments'} <ArrowRight size={15} aria-hidden />

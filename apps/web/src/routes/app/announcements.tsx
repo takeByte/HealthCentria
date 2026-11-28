@@ -4,7 +4,6 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { AnnouncementFeed, AnnouncementFeedSkeleton } from '../../components/announcement-feed';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { patientNav } from '../../components/patient-nav';
 import { InlineNotice } from '../../components/app-ui';
 import { getSession } from '../../lib/auth';
 import { listAnnouncements, type Announcement } from '../../lib/api';
@@ -49,8 +48,6 @@ function PatientAnnouncements() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
     >
       <motion.div
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}

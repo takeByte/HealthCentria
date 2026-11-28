@@ -69,11 +69,6 @@ import { backupExportLimiter } from '../middleware/rateLimit.js';
 
 export const adminSettingsRouter = Router();
 
-// Google redirects the browser here after the Drive consent screen, so it
-// carries no auth header. It must stay above the requireAuth guard below; the
-// single-use `state` from the PIN-protected /connect call is the check instead.
-adminSettingsRouter.get('/google-drive/callback', driveCallback);
-
 // Only admins configure third-party credentials. Patients and staff keep using
 // the normal sign-in buttons, which read the active public client ID.
 adminSettingsRouter.use(requireAuth, requireRole('admin'));
@@ -142,6 +137,10 @@ adminSettingsRouter.post('/google-sheets/test', testSheetsSettings);
 
 // Google Drive (PDF uploads), connected with a real Google account via OAuth.
 adminSettingsRouter.get('/google-drive', getDriveSettings);
+// Google returns the browser to the client app, which posts the code here. The
+// admin must be signed in, and the single-use `state` from the PIN-protected
+// /connect call must belong to them.
+adminSettingsRouter.post('/google-drive/callback', driveCallback);
 adminSettingsRouter.post('/google-drive/connect', requireSuperPin('Google Drive connection'), startDriveConnect);
 adminSettingsRouter.delete(
   '/google-drive/connection',

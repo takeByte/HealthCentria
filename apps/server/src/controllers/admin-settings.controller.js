@@ -45,7 +45,7 @@ function validationError(res, clientIdMessage) {
   });
 }
 
-/** GET /api/admin/settings/google — masked view of the active credentials. */
+/** GET /api/v1/admin/settings/google — masked view of the active credentials. */
 export const getGoogleSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const credentials = await resolveGoogleCredentials();
@@ -58,7 +58,7 @@ const updateSchema = z.object({
 });
 
 /**
- * PUT /api/admin/settings/google — replace one or both credentials.
+ * PUT /api/v1/admin/settings/google — replace one or both credentials.
  *
  * Blank inputs (or the exact masked value shown in the UI) mean "keep the
  * current value", so the browser never needs the full stored secret.
@@ -168,7 +168,7 @@ export const updateGoogleSettings = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/admin/settings/google/test — checks the values in the form with Google.
+ * POST /api/v1/admin/settings/google/test — checks the values in the form with Google.
  * Saves nothing. A blank (or masked) field means "use the active value".
  */
 export const testGoogleSettings = asyncHandler(async (req, res) => {
@@ -207,7 +207,7 @@ export const testGoogleSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Google accepted this Client ID and Client Secret.' });
 });
 
-/** DELETE /api/admin/settings/google — drop custom credentials and use .env again. */
+/** DELETE /api/v1/admin/settings/google — drop custom credentials and use .env again. */
 export const deleteGoogleSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 
@@ -258,7 +258,7 @@ export const deleteGoogleSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...present(credentials) });
 });
 
-/** GET /api/admin/settings/google-calendar — status card data. */
+/** GET /api/v1/admin/settings/google-calendar — status card data. */
 export const getGoogleCalendarSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   res.json({ success: true, ...(await getGoogleCalendarStatus()) });
@@ -266,7 +266,7 @@ export const getGoogleCalendarSettings = asyncHandler(async (req, res) => {
 
 const calendarSettingsSchema = z.object({ enabled: z.boolean() });
 
-/** PATCH /api/admin/settings/google-calendar — stop/start automatic writes. */
+/** PATCH /api/v1/admin/settings/google-calendar — stop/start automatic writes. */
 export const updateGoogleCalendarSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 
@@ -301,7 +301,7 @@ export const updateGoogleCalendarSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await getGoogleCalendarStatus()) });
 });
 
-/** POST /api/admin/settings/google-calendar/test — verify calendar access. */
+/** POST /api/v1/admin/settings/google-calendar/test — verify calendar access. */
 export const testGoogleCalendarSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   try {
@@ -317,7 +317,7 @@ export const testGoogleCalendarSettings = asyncHandler(async (req, res) => {
   }
 });
 
-/** POST /api/admin/settings/google-calendar/sync — retry + backfill on demand. */
+/** POST /api/v1/admin/settings/google-calendar/sync — retry + backfill on demand. */
 export const syncGoogleCalendarSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 

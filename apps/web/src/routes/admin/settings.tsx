@@ -15,7 +15,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { adminNav } from '../../components/ops-nav';
 import { formatDateTime } from '../../components/record-meta';
 import { Toast, type ToastMessage } from '../../components/toast';
 import {
@@ -1094,21 +1093,6 @@ function GoogleDriveCard({
     };
   }, []);
 
-  // Back from Google's consent screen: ?drive=connected or ?drive=error&message=…
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const result = params.get('drive');
-    if (!result) return;
-    if (result === 'connected') onToast({ tone: 'success', message: 'Google Drive connected.' });
-    else setError(params.get('message') || 'Could not connect Google Drive.');
-    params.delete('drive');
-    params.delete('message');
-    const qs = params.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
-    // onToast is stable for this purpose; run once on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   async function connect() {
     if (connecting) return;
     setConnecting(true);
@@ -1116,8 +1100,9 @@ function GoogleDriveCard({
     setMessage(null);
     try {
       const r = await withPin('Connect a Google account for PDF uploads.', (pin) => startGoogleDriveConnect(pin));
-      // A full-page navigation (not a pop-up), so browsers never block it.
-      window.location.assign(r.url);
+      // The API's `authorize` link. A full-page navigation (not a pop-up), so
+      // browsers never block it. The result arrives on the Drive return screen.
+      window.location.assign(r._links.authorize.href);
     } catch (err) {
       setConnecting(false);
       if (err instanceof PinCancelled) return;
@@ -2187,8 +2172,6 @@ function AdminSettings() {
         userName={session?.name}
         userEmail={session?.email ?? ''}
         todayService={`${today.name} — ${today.detail}`}
-        nav={adminNav}
-        notificationsTo="/staff/notifications"
         mainClassName="max-w-3xl"
       >
         <motion.div

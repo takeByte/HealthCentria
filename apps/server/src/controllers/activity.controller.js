@@ -221,7 +221,7 @@ function parseQuery(req, res) {
   return parsed.data;
 }
 
-/** GET /api/activity — admin: the full log. */
+/** GET /api/v1/activity — admin: the full log. */
 export const listActivity = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const query = parseQuery(req, res);
@@ -231,7 +231,7 @@ export const listActivity = asyncHandler(async (req, res) => {
   res.json({ success: true, ...page, retentionDays: ACTIVITY_RETENTION_DAYS });
 });
 
-/** GET /api/activity/mine — staff: work events plus their own sign-ins. */
+/** GET /api/v1/activity/mine — staff: work events plus their own sign-ins. */
 export const listMyActivity = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const query = parseQuery(req, res);
@@ -241,7 +241,7 @@ export const listMyActivity = asyncHandler(async (req, res) => {
   res.json({ success: true, ...page, retentionDays: ACTIVITY_RETENTION_DAYS });
 });
 
-/** GET /api/activity/me — patients: only entries about their own record. */
+/** GET /api/v1/activity/me — patients: only entries about their own record. */
 export const listOwnActivity = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const query = parseQuery(req, res);
@@ -251,7 +251,7 @@ export const listOwnActivity = asyncHandler(async (req, res) => {
   res.json({ success: true, ...page, retentionDays: ACTIVITY_RETENTION_DAYS });
 });
 
-/** GET /api/activity/summary — admin stat strip. */
+/** GET /api/v1/activity/summary — admin stat strip. */
 export const activitySummary = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   res.set('Cache-Control', 'no-store');
@@ -273,7 +273,7 @@ export const activitySummary = asyncHandler(async (req, res) => {
   res.json({ success: true, today, failedSignIns, recordsEdited, stored });
 });
 
-/** GET /api/activity/policy — retention window shown on the page. */
+/** GET /api/v1/activity/policy — retention window shown on the page. */
 export const activityPolicy = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   res.set('Cache-Control', 'no-store');
@@ -291,7 +291,7 @@ function csvCell(value) {
   return `"${String(value ?? '').replace(/"/g, '""')}"`;
 }
 
-/** GET /api/activity/export — CSV of the current filters (admin only). */
+/** GET /api/v1/activity/export — CSV of the current filters (admin only). */
 export const exportActivityCsv = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const query = parseQuery(req, res);
@@ -352,7 +352,7 @@ export const exportActivityCsv = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/activity/export/sheets — the current filters written to a new tab
+ * POST /api/v1/activity/export/sheets — the current filters written to a new tab
  * in the export spreadsheet (admin only). Same columns and 10,000-row cap as CSV.
  */
 export const exportActivitySheets = asyncHandler(async (req, res) => {
@@ -442,7 +442,7 @@ function pdfTime(date) {
 }
 
 /**
- * POST /api/activity/export/pdf — the current filters as a PDF (admin only),
+ * POST /api/v1/activity/export/pdf — the current filters as a PDF (admin only),
  * capped at 2,000 rows. Uploaded to Drive and emailed like the reports PDF.
  */
 export const exportActivityPdf = asyncHandler(async (req, res) => {
@@ -523,7 +523,7 @@ export const exportActivityPdf = asyncHandler(async (req, res) => {
 const purgeSchema = z.object({ confirm: z.literal(true) });
 
 /**
- * POST /api/activity/purge — admin only.
+ * POST /api/v1/activity/purge — admin only.
  *
  * Deletes strictly-expired rows, then writes its own entry. The new entry is
  * created after the delete, so a purge can never remove its own record.

@@ -17,7 +17,8 @@ function present(n) {
     type: n.type,
     title: n.title,
     body: n.body,
-    link: n.link,
+    // Screen this opens; hypermedia/registry.js turns it into _links.target.
+    target: n.link,
     read: n.read,
     createdAt: n.createdAt,
   };

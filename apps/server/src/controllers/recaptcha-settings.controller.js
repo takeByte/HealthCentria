@@ -32,7 +32,7 @@ function validationError(res, field, message) {
   return res.status(400).json({ success: false, message: 'Validation failed.', errors: { [field]: [message] } });
 }
 
-/** GET /api/admin/settings/recaptcha — masked view of the active keys. */
+/** GET /api/v1/admin/settings/recaptcha — masked view of the active keys. */
 export const getRecaptchaSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   res.json({ success: true, ...present(await resolveRecaptchaCredentials()) });
@@ -51,7 +51,7 @@ const updateSchema = z.object({
 const KEY_PATTERN = /^[A-Za-z0-9_-]{10,200}$/;
 
 /**
- * PUT /api/admin/settings/recaptcha — replace one or both keys.
+ * PUT /api/v1/admin/settings/recaptcha — replace one or both keys.
  *
  * Blank inputs (or the exact masked value shown in the UI) mean "keep the
  * current value", so the browser never needs the stored secret.
@@ -165,7 +165,7 @@ export const updateRecaptchaSettings = asyncHandler(async (req, res) => {
   });
 });
 
-/** DELETE /api/admin/settings/recaptcha — drop custom keys and use .env again. */
+/** DELETE /api/v1/admin/settings/recaptcha — drop custom keys and use .env again. */
 export const deleteRecaptchaSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 

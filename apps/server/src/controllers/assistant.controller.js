@@ -19,13 +19,13 @@ const chatSchema = z.object({
 
 const MAX_HISTORY = 12;
 
-/** GET /api/assistant/status — lets the page say when the assistant is off or not set up. */
+/** GET /api/v1/assistant/status — lets the page say when the assistant is off or not set up. */
 export const assistantStatus = asyncHandler(async (req, res) => {
   const config = await resolveAssistantConfig();
   res.json({ success: true, enabled: config.enabled, configured: config.configured });
 });
 
-/** POST /api/assistant/chat */
+/** POST /api/v1/assistant/chat */
 export const assistantChat = asyncHandler(async (req, res) => {
   const config = await resolveAssistantConfig();
   if (!config.enabled) {

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { GOOGLE_DRIVE_PROVIDER, IntegrationSetting } from '../models/integration-setting.model.js';
 import { maskClientId, maskClientSecret } from '../utils/masking.js';
 import { encryptSecret, hasEncryptionKey } from '../utils/secret-crypto.js';
-import { env } from '../config/env.js';
+import { externalLink } from '../hypermedia/link.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { logActivity } from '../services/activity.js';
 import { googleVerdictResponse, verifyGoogleOAuthClient } from '../services/google-oauth-verify.js';
@@ -57,53 +57,53 @@ async function present() {
   };
 }
 
-/** GET /api/admin/settings/google-drive */
+/** GET /api/v1/admin/settings/google-drive */
 export const getDriveSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await present()) });
 });
 
 /**
- * POST /api/admin/settings/google-drive/connect — superadmin PIN (route).
- * Returns the Google consent URL; the browser navigates there.
+ * POST /api/v1/admin/settings/google-drive/connect — superadmin PIN (route).
+ * Answers with the Google consent link; the client opens it.
  */
 export const startDriveConnect = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   try {
-    res.json({ success: true, url: await buildConnectUrl(req.user.id) });
+    const authorizationUrl = await buildConnectUrl(req.user.id);
+    res.json({
+      success: true,
+      message: 'Continue to Google to grant Drive access.',
+      authorizationUrl,
+      _links: { authorize: externalLink(authorizationUrl) },
+    });
   } catch (error) {
     res.status(400).json({ success: false, message: error instanceof Error ? error.message : 'Cannot start.' });
   }
 });
 
-function backToSettings(res, params) {
-  const url = new URL('/admin/settings', env.CLIENT_URL);
-  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  url.hash = 'google-drive';
-  res.redirect(url.toString());
+function connectFailure(res, status, message) {
+  return res.status(status).json({ success: false, code: 'DRIVE_CONNECT_FAILED', message });
 }
 
 /**
- * GET /api/admin/settings/google-drive/callback — Google redirects the browser
- * here, so there is no auth header. The single-use `state` proves the flow was
- * started by an admin who entered the superadmin PIN in the last 10 minutes.
+ * POST /api/v1/admin/settings/google-drive/callback — body { code, state, error }:
+ * the values Google appended to the client's return address. Answers JSON (no
+ * 302). BUSINESS LOGIC: the single-use `state` proves this admin started the flow
+ * with the superadmin PIN in the last 10 minutes.
  */
 export const driveCallback = asyncHandler(async (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  const pending = consumeState(req.query.state);
-  if (!pending) {
-    return backToSettings(res, { drive: 'error', message: 'The connection link expired. Click Connect again.' });
+  const { code, state, error } = req.body ?? {};
+  const pending = consumeState(state);
+  if (!pending || pending.userId !== req.user.id) {
+    return connectFailure(res, 400, 'The connection link expired. Click Connect again.');
   }
-  if (req.query.error) {
-    return backToSettings(res, {
-      drive: 'error',
-      message: req.query.error === 'access_denied' ? 'Access was not granted.' : 'Google sign-in was cancelled.',
-    });
+  if (error) {
+    return connectFailure(res, 400, error === 'access_denied' ? 'Access was not granted.' : 'Google sign-in was cancelled.');
   }
-  if (!req.query.code || mongoose.connection.readyState !== 1) {
-    return backToSettings(res, { drive: 'error', message: 'Could not finish connecting. Try again.' });
-  }
+  if (!code) return connectFailure(res, 400, 'Could not finish connecting. Try again.');
+  if (!requireDB(res)) return;
   try {
-    const { accountEmail, folder } = await completeConnect(req.query.code, pending.userId);
+    const { accountEmail, folder } = await completeConnect(code, pending.userId);
     await logActivity({
       req,
       actorId: pending.userId,
@@ -114,16 +114,17 @@ export const driveCallback = asyncHandler(async (req, res) => {
         folder.created ? ' (folder created by HealthCentria)' : ''
       }.`,
     });
-    return backToSettings(res, { drive: 'connected' });
-  } catch (error) {
-    return backToSettings(res, {
-      drive: 'error',
-      message: error instanceof Error ? error.message.slice(0, 200) : 'Could not connect Google Drive.',
-    });
+    return res.json({ success: true, message: 'Google Drive connected.', ...(await present()) });
+  } catch (failure) {
+    return connectFailure(
+      res,
+      502,
+      failure instanceof Error ? failure.message.slice(0, 200) : 'Could not connect Google Drive.',
+    );
   }
 });
 
-/** DELETE /api/admin/settings/google-drive/connection — PIN (route). */
+/** DELETE /api/v1/admin/settings/google-drive/connection — PIN (route). */
 export const disconnectDriveSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const before = await disconnectDrive();
@@ -148,7 +149,7 @@ function fieldError(res, field, message) {
 }
 
 /**
- * PUT /api/admin/settings/google-drive/credentials — superadmin PIN (route).
+ * PUT /api/v1/admin/settings/google-drive/credentials — superadmin PIN (route).
  * Same rules as the Google sign-in card: blank (or the masked value) keeps the
  * current value, the secret is encrypted, and the change needs a reconnect.
  */
@@ -223,7 +224,7 @@ export const updateDriveCredentials = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/admin/settings/google-drive/credentials/test — checks the values in the form
+ * POST /api/v1/admin/settings/google-drive/credentials/test — checks the values in the form
  * with Google. Saves nothing. A blank (or masked) field means "use the active value".
  */
 export const testDriveCredentials = asyncHandler(async (req, res) => {
@@ -255,7 +256,7 @@ export const testDriveCredentials = asyncHandler(async (req, res) => {
   res.json({ success: true, message: 'Google accepted this Client ID and Client Secret.' });
 });
 
-/** DELETE /api/admin/settings/google-drive/credentials — back to .env. PIN (route). */
+/** DELETE /api/v1/admin/settings/google-drive/credentials — back to .env. PIN (route). */
 export const resetDriveCredentials = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const removed = await IntegrationSetting.findOneAndDelete({ provider: GOOGLE_DRIVE_PROVIDER });
@@ -275,7 +276,7 @@ export const resetDriveCredentials = asyncHandler(async (req, res) => {
 const folderSchema = z.object({ folder: z.string().trim().min(1, 'Paste a folder link or ID.').max(500) });
 
 /**
- * PUT /api/admin/settings/google-drive/folder — superadmin PIN (route).
+ * PUT /api/v1/admin/settings/google-drive/folder — superadmin PIN (route).
  * Accepts a folder ID or drive.google.com link; saved only if the connected
  * account can add files to it.
  */
@@ -305,7 +306,7 @@ export const updateDriveFolder = asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await present()) });
 });
 
-/** DELETE /api/admin/settings/google-drive/folder — back to the default folder. PIN (route). */
+/** DELETE /api/v1/admin/settings/google-drive/folder — back to the default folder. PIN (route). */
 export const resetDriveFolder = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   let result;
@@ -327,7 +328,7 @@ export const resetDriveFolder = asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await present()) });
 });
 
-/** POST /api/admin/settings/google-drive/test — uploads and deletes a small file. */
+/** POST /api/v1/admin/settings/google-drive/test — uploads and deletes a small file. */
 export const testDriveSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   try {

@@ -12,6 +12,13 @@ const destructiveButton =
 /** One-time message shown on the patient list after an account is deleted. */
 export const PATIENTS_FLASH_KEY = 'ekalinga.patients.flash';
 
+interface DeletedPatient {
+  cancelled: number;
+  keptVisits: number;
+  /** Screen the API says to show next. */
+  next?: string;
+}
+
 /**
  * Admin-only "Delete account" section for the patient record. Confirming asks
  * for the superadmin PIN, then waits for the superadmin to approve the emailed
@@ -27,7 +34,7 @@ export function DeletePatientSection({
   /** Full name, or the email for accounts without a name yet. */
   patientName: string;
   withPin: WithPin;
-  onDeleted: (result: { cancelled: number; keptVisits: number }) => void;
+  onDeleted: (result: DeletedPatient) => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -71,7 +78,7 @@ function DeleteDialog({
   patientName: string;
   withPin: WithPin;
   onClose: () => void;
-  onDeleted: (result: { cancelled: number; keptVisits: number }) => void;
+  onDeleted: (result: DeletedPatient) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +100,7 @@ function DeleteDialog({
       const r = await withPin(`Permanently delete the account of ${patientName}.`, (pin) =>
         deletePatientAccount(patientId, pin),
       );
-      onDeleted({ cancelled: r.cancelled, keptVisits: r.keptVisits });
+      onDeleted({ cancelled: r.cancelled, keptVisits: r.keptVisits, next: r._links.next?.screen });
     } catch (err) {
       setBusy(false);
       if (err instanceof PinCancelled) return;

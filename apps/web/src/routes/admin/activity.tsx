@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { Database, FilePenLine, History, ShieldAlert } from 'lucide-react';
 import { ActivityFeed } from '../../components/activity-log';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import { PageHero, StatTile, StatusPill, panel } from '../../components/app-ui';
 import { formatDateTime } from '../../components/record-meta';
 import { getSession } from '../../lib/auth';
@@ -62,8 +61,6 @@ function AdminActivity() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div {...rise} transition={riseTransition}>
         <PageHero

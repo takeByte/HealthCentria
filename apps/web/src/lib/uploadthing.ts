@@ -1,14 +1,13 @@
 import { genUploader } from 'uploadthing/client';
 import type { FileRouter } from 'uploadthing/types';
 import { getSession } from './auth';
-
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
+import { API_BASE } from './config';
 
 // The file router lives in the API package; only the endpoint name is shared.
 type UploadRouter = { announcementImage: FileRouter[string] };
 
 const { uploadFiles } = genUploader<UploadRouter>({
-  url: `${API_URL}/api/uploadthing`,
+  url: `${API_BASE}/uploadthing`,
   package: 'uploadthing',
 });
 

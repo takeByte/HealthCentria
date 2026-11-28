@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import { CardHeading, EmptyNote, InlineNotice, chipButton, panel } from './app-ui';
 import { visitsPerService, type ReportRange, type VisitsPerServiceRow } from '../lib/api';
 import { cn } from '../lib/utils';
+import { screenPath } from '../lib/navigation';
 
 /**
  * Completed visits per service, pulled from the reports API.
@@ -50,7 +51,7 @@ export function ServiceUtilization({
             : 'Completed visits per service in the last 30 days.'
         }
         action={
-          <Link to="/staff/reports" className={`${chipButton} shrink-0`}>
+          <Link to={screenPath('staff-reports')} className={`${chipButton} shrink-0`}>
             Reports <ArrowRight size={14} aria-hidden />
           </Link>
         }

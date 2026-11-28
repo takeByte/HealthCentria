@@ -99,7 +99,7 @@ try {
   console.log('\nA patient books an appointment');
   const nextMonday = (() => { const d = new Date(); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); return d.toISOString().slice(0, 10); })();
   reset(adm, stf, pa, pb);
-  let r = await call('POST', '/api/appointments', { token: tokens.a, socketId: pa.socket.id, body: { serviceId: service.id, day: nextMonday, timePreference: 'any', notes: '' } });
+  let r = await call('POST', '/api/v1/appointments', { token: tokens.a, socketId: pa.socket.id, body: { serviceId: service.id, day: nextMonday, timePreference: 'any', notes: '' } });
   await settle();
   const apptId = r.data?.appointment?.id;
   check('booking succeeds', r.status === 201, `${r.status}`);
@@ -111,7 +111,7 @@ try {
 
   console.log('\nAn admin confirms it');
   reset(adm, stf, pa, pb);
-  r = await call('PATCH', `/api/appointments/${apptId}/confirm`, { token: tokens.admin, socketId: adm.socket.id });
+  r = await call('PATCH', `/api/v1/appointments/${apptId}/confirm`, { token: tokens.admin, socketId: adm.socket.id });
   await settle();
   check('confirm succeeds', r.status === 200, `${r.status}`);
   check('the patient is told their appointment changed', heard(pa, 'appointments'));
@@ -121,15 +121,15 @@ try {
 
   console.log('\nAn announcement is posted');
   reset(adm, stf, pa, pb);
-  r = await call('POST', '/api/announcements', { token: tokens.admin, body: { title: 'Scratch announcement', body: 'Hello', category: 'general', pinned: false } });
+  r = await call('POST', '/api/v1/announcements', { token: tokens.admin, body: { title: 'Scratch announcement', body: 'Hello', category: 'general', pinned: false } });
   await settle();
   check('announcement is created', r.status === 201, `${r.status} ${JSON.stringify(r.data).slice(0, 80)}`);
   check('everyone signed in hears about it', heard(adm, 'announcements') && heard(stf, 'announcements') && heard(pa, 'announcements') && heard(pb, 'announcements'));
 
   console.log('\nA patient record is edited');
   reset(adm, stf, pa, pb);
-  const got = await call('GET', `/api/patients/${patientA.id}`, { token: tokens.admin });
-  r = await call('PATCH', `/api/v2/patients/${patientA.id}`, { token: tokens.admin, socketId: adm.socket.id, body: { address: 'New address', version: got.data.patient.version } });
+  const got = await call('GET', `/api/v1/patients/${patientA.id}`, { token: tokens.admin });
+  r = await call('PATCH', `/api/v1/patients/${patientA.id}`, { token: tokens.admin, socketId: adm.socket.id, body: { address: 'New address', version: got.data.patient.version } });
   await settle();
   check('record edit succeeds', r.status === 200, `${r.status}`);
   check('that patient is told their record changed', heard(pa, 'patients'));

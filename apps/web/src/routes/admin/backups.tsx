@@ -14,7 +14,6 @@ import {
   Trash2,
 } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { adminNav } from '../../components/ops-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -202,8 +201,6 @@ function AdminBackups() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={adminNav}
-      notificationsTo="/staff/notifications"
       mainClassName="max-w-5xl"
     >
       <motion.div {...rise} transition={riseTransition}>

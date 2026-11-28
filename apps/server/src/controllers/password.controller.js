@@ -52,7 +52,7 @@ const GENERIC_SENT_MESSAGE =
 const GENERIC_CODE_ERROR = 'That code is not valid. Request a new one.';
 
 /**
- * POST /api/auth/password/forgot
+ * POST /api/v1/auth/password/forgot
  *
  * Patients only: staff and admin accounts are reset by an administrator from
  * Staff Accounts, which keeps clinic access under human control.
@@ -135,7 +135,7 @@ export const requestPasswordReset = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/auth/password/reset — consume the code and set the new password.
+ * POST /api/v1/auth/password/reset — consume the code and set the new password.
  *
  * Every existing session is revoked by bumping tokenVersion.
  */
@@ -222,7 +222,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
 });
 
 /**
- * PUT /api/auth/password — change the password of the signed-in account.
+ * PUT /api/v1/auth/password — change the password of the signed-in account.
  *
  * Returns a fresh token so the current device stays signed in while every other
  * session is revoked.

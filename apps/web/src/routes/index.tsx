@@ -11,6 +11,7 @@ import barangayLogo from '../assets/Barangay11_logo.png';
 import cityLogo from '../assets/CityofMalaybalay_Logo.png';
 import ekalingaLogo from '../assets/E-Kalinga_Logo.png';
 import krmcLogo from '../assets/KRMC_Logo.png';
+import { screenPath } from '../lib/navigation';
 
 export const Route = createFileRoute('/')({
   component: HomePage,
@@ -177,13 +178,13 @@ function HomePage() {
 
             <div className="mt-9 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
               <Link
-                to="/announcements"
+                to={screenPath('announcements')}
                 className="inline-flex h-12 w-full items-center justify-center rounded-full border border-[var(--brand-deep)]/50 bg-white/40 px-7 font-medium text-[var(--brand-deep)] transition hover:bg-white/80 active:scale-[0.98] sm:w-auto"
               >
                 View announcements
               </Link>
               <Link
-                to="/register"
+                to={screenPath('register')}
                 className="inline-flex h-12 w-full items-center justify-center rounded-full bg-[var(--brand-deep)] px-7 font-medium text-white shadow-[0_14px_30px_-12px_rgba(13,71,161,0.85)] transition hover:bg-[var(--brand-deep)] active:scale-[0.98] sm:w-auto"
               >
                 Create an account
@@ -243,7 +244,7 @@ function HomePage() {
               <p className="mt-1 text-sm text-slate-600">Published schedules, updated by the front desk.</p>
             </div>
             <Link
-              to="/login"
+              to={screenPath('login')}
               className="shrink-0 text-sm font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline"
             >
               Sign in to book
@@ -312,7 +313,7 @@ function HomePage() {
               Latest updates
             </h2>
             <Link
-              to="/announcements"
+              to={screenPath('announcements')}
               className="shrink-0 text-sm font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline"
             >
               View all
@@ -379,13 +380,13 @@ function HomePage() {
               </p>
               <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
                 <Link
-                  to="/register"
+                  to={screenPath('register')}
                   className="inline-flex h-10 items-center justify-center rounded-xl bg-white px-4 text-sm font-semibold text-slate-900 transition-transform active:scale-[0.97]"
                 >
                   Book online instead
                 </Link>
                 <Link
-                  to="/announcements"
+                  to={screenPath('announcements')}
                   className="inline-flex h-10 items-center justify-center rounded-xl border border-white/25 px-4 text-sm font-medium text-white hover:bg-white/10"
                 >
                   Check advisories first
@@ -421,7 +422,7 @@ function HomePage() {
             </div>
             <p>HealthCentria — community health services.</p>
           </div>
-          <Link to="/announcements" className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
+          <Link to={screenPath('announcements')} className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
             Announcements
           </Link>
         </div>

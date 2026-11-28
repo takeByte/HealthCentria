@@ -1,25 +1,17 @@
-import { createFileRoute, redirect, Link, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useState, type FormEvent } from 'react';
 import { LoaderCircle, UserRound } from 'lucide-react';
 import { DashboardShell } from '../../../components/dashboard-shell';
-import { patientNav } from '../../../components/patient-nav';
 import { cardPadding, fieldLabel, inputClass, primaryButton, secondaryButton } from '../../../components/app-ui';
 import { Toast, type ToastMessage } from '../../../components/toast';
-import { getSession, setSession } from '../../../lib/auth';
+import { applyAccount, getSession } from '../../../lib/auth';
+import { destination, screenPath } from '../../../lib/navigation';
 import { ApiError, completePatientProfile } from '../../../lib/api';
 import { getTodayService } from '../../../lib/schedule';
 import { cn } from '../../../lib/utils';
 
 export const Route = createFileRoute('/app/profile/complete')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!session) throw redirect({ to: '/login' });
-    if (session.role !== 'patient') {
-      throw redirect({ to: session.role === 'admin' ? '/admin/dashboard' : '/staff/dashboard' });
-    }
-    if (session.profileCompleted === true) throw redirect({ to: '/app/dashboard' });
-  },
   component: CompleteProfile,
 });
 
@@ -129,19 +121,11 @@ function CompleteProfile() {
         barangay: form.barangay.trim(),
         contactNumber: normalizePhone(form.contactNumber),
       });
-      const current = getSession();
-      if (current) {
-        setSession({
-          ...current,
-          name: result.user.name,
-          authProvider: result.user.authProvider,
-          profileCompleted: true,
-          avatarUrl: result.user.avatarUrl,
-        });
-      }
+      applyAccount(result.user, result.navigation);
       setToast({ tone: 'success', message: 'Profile completed. You can book appointments now.' });
       window.setTimeout(() => {
-        void navigate({ to: '/app/dashboard' });
+        // BUSINESS LOGIC: the API names the next screen.
+        void navigate({ to: destination(result._links.next?.screen) });
       }, 700);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -174,8 +158,6 @@ function CompleteProfile() {
         userName={session?.name}
         userEmail={session?.email ?? ''}
         todayService={`${today.name} — ${today.detail}`}
-        nav={patientNav}
-        notificationsTo="/app/notifications"
         mainClassName="max-w-2xl"
       >
         <motion.section
@@ -294,7 +276,7 @@ function CompleteProfile() {
             </div>
 
             <div className="mt-1 flex flex-col gap-2.5 sm:col-span-2 sm:flex-row sm:justify-end">
-              <Link to="/app/dashboard" className={secondaryButton}>
+              <Link to={screenPath('patient-dashboard')} className={secondaryButton}>
                 Not now
               </Link>
               <button type="submit" disabled={pending} className={primaryButton}>

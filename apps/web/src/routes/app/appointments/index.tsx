@@ -4,13 +4,13 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, CalendarPlus, LoaderCircle, Plus } from 'lucide-react';
 import { DashboardShell } from '../../../components/dashboard-shell';
-import { patientNav } from '../../../components/patient-nav';
 import { CardHeading, EmptyNote, InlineNotice, StatusChip, cardPadding, chipButton, primaryButton } from '../../../components/app-ui';
 import { getSession } from '../../../lib/auth';
 import { ApiError, cancelAppointment, myAppointments, type Appointment } from '../../../lib/api';
 import { googleCalendarAddUrl } from '../../../lib/calendar-link';
 import { getTodayService } from '../../../lib/schedule';
 import { cn } from '../../../lib/utils';
+import { screenPath } from '../../../lib/navigation';
 
 export const Route = createFileRoute('/app/appointments/')({
   component: MyAppointments,
@@ -198,8 +198,6 @@ function MyAppointments() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
     >
       <motion.div
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
@@ -226,7 +224,7 @@ function MyAppointments() {
             </button>
           ))}
         </div>
-        <Link to="/app/appointments/new" search={{ service: undefined }} className={`${primaryButton} h-10 px-4 text-[13px]`}>
+        <Link to={screenPath('patient-book-appointment')} search={{ service: undefined }} className={`${primaryButton} h-10 px-4 text-[13px]`}>
           <Plus size={16} aria-hidden /> Book new
         </Link>
       </motion.div>
@@ -245,7 +243,7 @@ function MyAppointments() {
           />
           {tab === 'upcoming' && (
             <Link
-              to="/app/appointments/new"
+              to={screenPath('patient-book-appointment')}
               search={{ service: undefined }}
               className={`${primaryButton} mt-4 h-10 px-4 text-[13px]`}
             >

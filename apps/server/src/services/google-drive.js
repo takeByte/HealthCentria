@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
+import { buildWebUrl } from '../config/web-paths.js';
 import { AppSettings, SETTINGS_KEY } from '../models/app-settings.model.js';
 import { DRIVE_SETTINGS_KEY, DriveSetting } from '../models/drive-setting.model.js';
 import { GOOGLE_DRIVE_PROVIDER, IntegrationSetting } from '../models/integration-setting.model.js';
@@ -49,7 +50,7 @@ export function driveClientConfig() {
     defaultFolderId: extractFolderId(env.GOOGLE_DRIVE_FOLDER_ID),
     redirectUri:
       String(env.GOOGLE_DRIVE_REDIRECT_URI ?? '').trim() ||
-      `http://localhost:${env.PORT}/api/admin/settings/google-drive/callback`,
+      buildWebUrl(env.CLIENT_URL, 'drive-connect-return'),
   };
 }
 

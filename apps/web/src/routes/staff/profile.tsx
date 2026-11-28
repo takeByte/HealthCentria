@@ -1,9 +1,8 @@
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, KeyRound, LoaderCircle, Pencil, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import {
   CardHeading,
   StatusPill,
@@ -27,11 +26,6 @@ import { getTodayService } from '../../lib/schedule';
 import { cn } from '../../lib/utils';
 
 export const Route = createFileRoute('/staff/profile')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!session) throw redirect({ to: '/login' });
-    if (session.role === 'patient') throw redirect({ to: '/app/profile' });
-  },
   component: MyProfilePage,
 });
 
@@ -263,8 +257,6 @@ function MyProfilePage() {
       userName={displayName}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.section {...rise} transition={riseTransition} className={`${panel} overflow-hidden`}>
         <div className="flex flex-wrap items-start justify-between gap-4">

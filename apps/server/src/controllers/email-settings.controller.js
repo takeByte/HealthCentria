@@ -44,7 +44,7 @@ function validationError(res, field, message) {
   return res.status(400).json({ success: false, message: 'Validation failed.', errors: { [field]: [message] } });
 }
 
-/** GET /api/admin/settings/email — masked view of the active SMTP settings. */
+/** GET /api/v1/admin/settings/email — masked view of the active SMTP settings. */
 export const getEmailSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const { config, doc } = await currentSettings();
@@ -60,7 +60,7 @@ const updateSchema = z.object({
 });
 
 /**
- * PUT /api/admin/settings/email — replace one or more SMTP values.
+ * PUT /api/v1/admin/settings/email — replace one or more SMTP values.
  *
  * Blank inputs (or the exact masked value shown in the UI) mean "keep the
  * current value", so the browser never needs the stored password.
@@ -173,7 +173,7 @@ export const updateEmailSettings = asyncHandler(async (req, res) => {
   });
 });
 
-/** DELETE /api/admin/settings/email — drop custom settings and use .env again. */
+/** DELETE /api/v1/admin/settings/email — drop custom settings and use .env again. */
 export const deleteEmailSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 
@@ -203,7 +203,7 @@ const testSchema = z.object({
   fromAddress: z.string().trim().max(320).optional(),
 });
 
-/** POST /api/admin/settings/email/test — verify the connection and send one message. */
+/** POST /api/v1/admin/settings/email/test — verify the connection and send one message. */
 export const testEmailSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
 

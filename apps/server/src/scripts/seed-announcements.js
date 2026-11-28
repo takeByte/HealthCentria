@@ -73,7 +73,7 @@ async function main() {
         type: 'new-announcement',
         title: doc.title,
         body: 'New announcement from the health center.',
-        link: '/app/announcements',
+        link: 'patient-announcements',
         keyPrefix: `new-announcement:${doc._id}`,
       }).catch(() => {});
       console.log(`${doc.pinned ? '★' : '·'} ${doc.title}`);
