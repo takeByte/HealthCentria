@@ -26,7 +26,7 @@ async function present() {
   };
 }
 
-/** GET /api/admin/settings/google-sheets */
+/** GET /api/v1/admin/settings/google-sheets */
 export const getSheetsSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await present()) });
 });
@@ -36,7 +36,7 @@ const updateSchema = z.object({
 });
 
 /**
- * PUT /api/admin/settings/google-sheets — superadmin PIN required (route).
+ * PUT /api/v1/admin/settings/google-sheets — superadmin PIN required (route).
  * The new spreadsheet is tested (open + add/delete a tab) before it is saved,
  * so a typo or a missing share can't break exports.
  */
@@ -84,7 +84,7 @@ export const updateSheetsSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await present()) });
 });
 
-/** DELETE /api/admin/settings/google-sheets — back to the .env default. PIN required (route). */
+/** DELETE /api/v1/admin/settings/google-sheets — back to the .env default. PIN required (route). */
 export const resetSheetsSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const before = await resolveSheetsConfig();
@@ -100,7 +100,7 @@ export const resetSheetsSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...after });
 });
 
-/** POST /api/admin/settings/google-sheets/test — read + write check, saves nothing. */
+/** POST /api/v1/admin/settings/google-sheets/test — read + write check, saves nothing. */
 export const testSheetsSettings = asyncHandler(async (req, res) => {
   try {
     const tested = await testSheetsAccess();

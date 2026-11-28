@@ -2,50 +2,50 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { PublicHeader } from '../components/public-header';
-import { completeGoogleLogin, resolvePostAuthPath } from '../lib/auth';
+import { AuthError, completeGoogleLogin, type SignIn } from '../lib/auth';
+import { destination, screenPath } from '../lib/navigation';
 
 export const Route = createFileRoute('/auth/callback')({
   component: GoogleCallback,
 });
 
-const ERROR_MESSAGES: Record<string, string> = {
-  google_denied: 'Google sign-in was cancelled.',
-  google_not_configured: 'Google sign-in is not available right now.',
-  google_config_changed: 'Google sign-in settings changed. Please try again.',
-  google_invalid_request: 'That sign-in link is invalid or expired. Please try again.',
-  google_invalid_state: 'That sign-in link is invalid or expired. Please try again.',
-  google_exchange_failed: 'We could not verify your Google account. Please try again.',
-  google_email_unverified: 'Your Google email address is not verified.',
-  google_account_mismatch: 'This Google account is already linked to a different sign-in. Contact the front desk.',
-  google_disabled: 'Google sign-in is currently disabled. Log in with your email and password, or contact the health center.',
-  account_disabled: 'This account has been disabled. Contact the front desk.',
-  db_unavailable: 'The service is temporarily unavailable. Try again shortly.',
-};
+/** Google's code works once, so React's double effect must share one request. */
+let inFlight: { query: string; result: Promise<SignIn> } | null = null;
+
+function finishOnce(query: string): Promise<SignIn> {
+  if (inFlight?.query !== query) {
+    const params = new URLSearchParams(query);
+    inFlight = {
+      query,
+      result: completeGoogleLogin({
+        code: params.get('code'),
+        state: params.get('state'),
+        error: params.get('error'),
+      }),
+    };
+  }
+  return inFlight.result;
+}
 
 function GoogleCallback() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const oauthError = params.get('error');
-    const token = params.get('token');
-
-    if (oauthError || !token) {
-      setError(ERROR_MESSAGES[oauthError ?? ''] ?? 'Sign-in failed. Please try again.');
-      return;
-    }
-
     let cancelled = false;
-    completeGoogleLogin(token)
-      .then((session) => {
+    finishOnce(window.location.search)
+      .then(({ links }) => {
         if (cancelled) return;
-        // Drop the token from the URL so a refresh can't replay it.
-        window.history.replaceState({}, '', '/auth/callback');
-        return navigate({ to: resolvePostAuthPath(session), replace: true });
+        // BUSINESS LOGIC: the API names the next screen. `replace` also drops
+        // the one-time code from the history.
+        return navigate({ to: destination(links.next?.screen), replace: true });
       })
-      .catch(() => {
-        if (!cancelled) setError('Could not complete sign-in. Please try again.');
+      .catch((err) => {
+        // Drop the code and state from the address bar so they are not left
+        // visible or copied along with the URL after a failed sign-in.
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+        // The API words every Google failure; show its message.
+        if (!cancelled) setError(err instanceof AuthError ? err.message : 'Sign-in failed. Please try again.');
       });
     return () => {
       cancelled = true;
@@ -69,7 +69,7 @@ function GoogleCallback() {
                 {error}
               </p>
               <Link
-                to="/login"
+                to={screenPath('login')}
                 className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-[var(--brand-bright)] to-[var(--brand-deep)] text-base font-medium text-white active:scale-[0.97]"
               >
                 Back to log in

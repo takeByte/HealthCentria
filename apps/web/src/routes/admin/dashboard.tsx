@@ -14,7 +14,6 @@ import {
 import { AnnouncementList } from '../../components/announcement-list';
 import { ClinicSchedule } from '../../components/clinic-schedule';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import { ServiceUtilization } from '../../components/service-utilization';
 import {
   CardHeading,
@@ -26,6 +25,7 @@ import {
 import { getSession } from '../../lib/auth';
 import { listAnnouncements, overview, type Announcement } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
+import { screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/admin/dashboard')({
   component: AdminDashboard,
@@ -97,8 +97,6 @@ function AdminDashboard() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${service.name} — ${service.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div {...rise} transition={riseTransition}>
         <PageHero
@@ -112,7 +110,7 @@ function AdminDashboard() {
                 : 'The queue is clear. This is a good moment to review staff accounts, services and settings.'
           }
           action={
-            <Link to="/staff/appointments" className={`${primaryButton} shrink-0`}>
+            <Link to={screenPath('staff-appointments')} className={`${primaryButton} shrink-0`}>
               Review the queue <ArrowRight size={16} aria-hidden />
             </Link>
           }
@@ -164,7 +162,7 @@ function AdminDashboard() {
             description="Announcements are shared with staff and patients."
             action={
               <Link
-                to="/staff/announcements"
+                to={screenPath('staff-announcements')}
                 className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--brand-deep)] hover:underline hover:underline-offset-4"
               >
                 Manage <ArrowRight size={15} aria-hidden />
@@ -187,7 +185,7 @@ function AdminDashboard() {
           />
           <div className="mt-4 grid gap-2">
             <Link
-              to="/admin/staff-accounts"
+              to={screenPath('admin-staff-accounts')}
               className="group flex items-center gap-3 rounded-xl border border-[var(--palette-veil)] bg-[var(--palette-veil)] px-3 py-2.5 transition-colors hover:border-[var(--palette-line)] hover:bg-white"
             >
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--brand-deep)] ring-1 ring-inset ring-[#e2e8f0]">
@@ -204,7 +202,7 @@ function AdminDashboard() {
               />
             </Link>
             <Link
-              to="/admin/backups"
+              to={screenPath('admin-backups')}
               className="group flex items-center gap-3 rounded-xl border border-[var(--palette-veil)] bg-[var(--palette-veil)] px-3 py-2.5 transition-colors hover:border-[var(--palette-line)] hover:bg-white"
             >
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--brand-deep)] ring-1 ring-inset ring-[#e2e8f0]">
@@ -221,7 +219,7 @@ function AdminDashboard() {
               />
             </Link>
             <Link
-              to="/admin/settings"
+              to={screenPath('admin-settings')}
               className="group flex items-center gap-3 rounded-xl border border-[var(--palette-veil)] bg-[var(--palette-veil)] px-3 py-2.5 transition-colors hover:border-[var(--palette-line)] hover:bg-white"
             >
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--brand-deep)] ring-1 ring-inset ring-[#e2e8f0]">

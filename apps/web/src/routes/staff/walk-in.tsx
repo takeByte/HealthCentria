@@ -1,9 +1,8 @@
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarCheck, LoaderCircle, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import {
   InlineNotice,
   Segmented,
@@ -27,13 +26,8 @@ import {
   type StaffAppointment,
 } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
-import { sessionCan } from '../../lib/permissions';
 
 export const Route = createFileRoute('/staff/walk-in')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'walkin.manage')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: WalkIn,
 });
 
@@ -223,8 +217,6 @@ function WalkIn() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}

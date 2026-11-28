@@ -3,7 +3,6 @@ import { createFileRoute } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import { NotificationCenter } from '../../components/notifications';
 import { EmptyNote, InlineNotice } from '../../components/app-ui';
 import { getSession } from '../../lib/auth';
@@ -49,8 +48,6 @@ function StaffNotifications() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}

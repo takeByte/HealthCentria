@@ -1,6 +1,7 @@
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
+import { API_BASE } from './config';
+import { rememberNavigation, type ApiLinks, type Navigation } from './navigation';
+
 const SESSION_KEY = 'healthcentria.session';
-const PATIENT_REGISTRY_KEY = 'healthcentria.patients';
 
 export const PASSWORD_ERROR_MESSAGE =
   'Password must be at least 8 characters and include at least two of: letters, numbers, special characters.';
@@ -20,10 +21,51 @@ export interface AuthSession {
   /** Staff capabilities granted by an admin. Absent on legacy sessions. */
   permissions?: string[];
   createdAt: string;
-  /** JWT from the API. Absent only for pre-backend local fallback sessions. */
+  /** JWT from the API. */
   token?: string;
-  /** True when no backend auth endpoint exists yet and the session was created locally. */
-  localFallback?: boolean;
+  /** Where this account may go and its menu, as decided by the API. */
+  navigation?: Navigation;
+}
+
+/** The account shape the API returns. */
+export interface ApiUser {
+  email: string;
+  role: Role;
+  name?: string;
+  authProvider?: 'local' | 'google';
+  profileCompleted?: boolean;
+  emailVerified?: boolean;
+  avatarUrl?: string;
+  permissions?: string[];
+}
+
+/** A successful sign-in: the saved session and the API's next-step links. */
+export interface SignIn {
+  session: AuthSession;
+  links: ApiLinks;
+}
+
+const UNREACHABLE = 'We could not reach the server. Check that it is running, then try again.';
+
+export function sessionFieldsFrom(user: ApiUser) {
+  return {
+    email: user.email,
+    role: user.role,
+    name: user.name,
+    authProvider: user.authProvider,
+    profileCompleted: user.profileCompleted,
+    emailVerified: user.emailVerified,
+    avatarUrl: user.avatarUrl,
+    permissions: user.permissions,
+  };
+}
+
+/** Save the account and the navigation the API returned with it. */
+export function applyAccount(user: ApiUser, navigation: Navigation): void {
+  const current = getSession();
+  if (!current) return;
+  setSession({ ...current, ...sessionFieldsFrom(user), navigation });
+  rememberNavigation(navigation);
 }
 
 export interface RegisterData {
@@ -75,6 +117,7 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+// Mirrors the server's password rule for instant feedback. BUSINESS LOGIC: the API enforces it.
 export function isValidPassword(password: string): boolean {
   if ([...password].length < 8) return false;
   const types = [
@@ -83,31 +126,6 @@ export function isValidPassword(password: string): boolean {
     /[^\p{L}\p{N}]/u.test(password),
   ];
   return types.filter(Boolean).length >= 2;
-}
-
-/** Demo-only role inference for local fallback (backend has no /api/auth yet). */
-export function inferLocalRole(email: string): Role {
-  const e = email.trim().toLowerCase();
-  if (e.startsWith('admin@')) return 'admin';
-  if (e.startsWith('staff@')) return 'staff';
-  return 'patient';
-}
-
-/** Target dashboard per spec §1.2 — unused until those routes exist (see TODO at call sites). */
-export function resolveDashboard(role: Role): string {
-  if (role === 'admin') return '/admin/dashboard';
-  if (role === 'staff') return '/staff/dashboard';
-  return '/app/dashboard';
-}
-
-/** Patients with an incomplete profile go to the completion form first. */
-export function resolvePostAuthPath(session: AuthSession): string {
-  if (session.role === 'patient' && session.profileCompleted === false) return '/app/profile/complete';
-  return resolveDashboard(session.role);
-}
-
-export function needsProfileCompletion(session: AuthSession | null): boolean {
-  return Boolean(session && session.role === 'patient' && session.profileCompleted === false);
 }
 
 export function getSession(): AuthSession | null {
@@ -127,29 +145,25 @@ export function clearSession(): void {
   localStorage.removeItem(SESSION_KEY);
 }
 
-function readRegistry(): Array<{ email: string }> {
-  try {
-    const raw = localStorage.getItem(PATIENT_REGISTRY_KEY);
-    return raw ? (JSON.parse(raw) as Array<{ email: string }>) : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Mirrors apiFetch's 503 retry: the API rejects before doing any work. */
 const DB_UNAVAILABLE_RETRY_MS = 1500;
 
 async function postJson(path: string, body: unknown): Promise<{ status: number; data: unknown }> {
   const send = () =>
-    fetch(`${API_URL}${path}`, {
+    fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-  let res = await send();
-  if (res.status === 503) {
-    await new Promise((resolve) => setTimeout(resolve, DB_UNAVAILABLE_RETRY_MS));
+  let res: Response;
+  try {
     res = await send();
+    if (res.status === 503) {
+      await new Promise((resolve) => setTimeout(resolve, DB_UNAVAILABLE_RETRY_MS));
+      res = await send();
+    }
+  } catch {
+    throw new AuthError(UNREACHABLE);
   }
   let data: unknown = null;
   try {
@@ -160,199 +174,90 @@ async function postJson(path: string, body: unknown): Promise<{ status: number; 
   return { status: res.status, data };
 }
 
-function sessionFromApi(data: unknown, fallbackEmail: string): AuthSession {
-  if (data && typeof data === 'object') {
-    const d = data as Record<string, unknown>;
-    const user = (d.user ?? d) as Record<string, unknown>;
-    const role =
-      user.role === 'admin' || user.role === 'staff' || user.role === 'patient'
-        ? user.role
-        : inferLocalRole(fallbackEmail);
-    const email = typeof user.email === 'string' ? user.email : fallbackEmail;
-    const name = typeof user.name === 'string' ? user.name : undefined;
-    const token = typeof d.token === 'string' ? d.token : undefined;
-    const authProvider = user.authProvider === 'google' ? 'google' : user.authProvider === 'local' ? 'local' : undefined;
-    const profileCompleted =
-      typeof user.profileCompleted === 'boolean' ? user.profileCompleted : undefined;
-    const emailVerified = typeof user.emailVerified === 'boolean' ? user.emailVerified : undefined;
-    const avatarUrl = typeof user.avatarUrl === 'string' ? user.avatarUrl : undefined;
-    const permissions = Array.isArray(user.permissions)
-      ? user.permissions.filter((p): p is string => typeof p === 'string')
-      : undefined;
-    return {
-      email,
-      role,
-      name,
-      authProvider,
-      profileCompleted,
-      emailVerified,
-      avatarUrl,
-      permissions,
-      token,
-      createdAt: new Date().toISOString(),
-    };
-  }
-  return {
-    email: fallbackEmail,
-    role: inferLocalRole(fallbackEmail),
+/** Turn a sign-in response into a saved session. */
+function startSession(data: unknown): SignIn {
+  const body = (data ?? {}) as {
+    token?: string;
+    user?: ApiUser;
+    navigation?: Navigation;
+    _links?: ApiLinks;
+  };
+  if (!body.token || !body.user || !body.navigation) throw new AuthError(UNREACHABLE);
+  const session: AuthSession = {
+    ...sessionFieldsFrom(body.user),
+    token: body.token,
+    navigation: body.navigation,
     createdAt: new Date().toISOString(),
   };
+  setSession(session);
+  rememberNavigation(body.navigation);
+  return { session, links: body._links ?? {} };
 }
 
 export async function login(input: {
   email: string;
   password: string;
   captchaToken?: string;
-}): Promise<AuthSession> {
-  const email = input.email.trim();
-  try {
-    const { status, data } = await postJson('/api/auth/login', {
-      email,
-      password: input.password,
-      ...(input.captchaToken ? { captchaToken: input.captchaToken } : {}),
-    });
-    if (status === 200 || status === 201) {
-      const session = sessionFromApi(data, email);
-      setSession(session);
-      return session;
-    }
-    if (status === 401) {
-      // The API's message stays generic ("Invalid email or password.") and now
-      // also carries how many tries are left before the account is locked, the
-      // same way the superadmin PIN does.
-      throw new AuthError(apiMessage(data) || 'Invalid email or password.');
-    }
-    if (status !== 404) {
-      // 400 (CAPTCHA / validation), 429 (rate limited) and 503 (verifier or DB
-      // down) all explain themselves; show that instead of a generic error.
-      throw new AuthError(apiMessage(data) || 'Sign-in failed. Try again.');
-    }
-    // 404 = this backend has no auth routes yet → local demo fallback below.
-  } catch (err) {
-    if (err instanceof AuthError) throw err;
-    // Network error or missing /api/auth/* on backend (only /api/health exists) → local demo session.
-  }
-  const session: AuthSession = {
-    email,
-    role: inferLocalRole(email),
-    createdAt: new Date().toISOString(),
-    localFallback: true,
-  };
-  setSession(session);
-  return session;
-}
-
-export async function registerPatient(data: RegisterData): Promise<AuthSession> {
-  const email = data.email.trim();
-  try {
-    const { status, data: resData } = await postJson('/api/auth/register', {
-      fullName: data.fullName.trim(),
-      birthdate: data.birthdate,
-      sex: data.sex,
-      address: data.address.trim(),
-      householdNumber: data.householdNumber.trim(),
-      contactNumber: data.contactNumber.trim(),
-      philHealthNumber: data.philHealthNumber.trim() || undefined,
-      emergencyName: data.emergencyName.trim(),
-      emergencyNumber: data.emergencyNumber.trim(),
-      email,
-      password: data.password,
-      consent: data.consent,
-      ...(data.captchaToken ? { captchaToken: data.captchaToken } : {}),
-    });
-    if (status === 200 || status === 201) {
-      const session = sessionFromApi(resData, email);
-      setSession(session);
-      return session;
-    }
-    if (status === 409) throw new DuplicateEmailError();
-    if (status !== 404) {
-      throw new AuthError(firstFieldError(resData) || apiMessage(resData) || 'Registration failed. Try again.');
-    }
-    // 404 = backend has no auth routes yet → local fallback below.
-  } catch (err) {
-    if (err instanceof DuplicateEmailError || err instanceof AuthError) {
-      throw err;
-    }
-    // Network / missing-route → local fallback.
-  }
-  const registry = readRegistry();
-  if (registry.some((r) => r.email.toLowerCase() === email.toLowerCase())) {
-    throw new DuplicateEmailError();
-  }
-  registry.push({ email });
-  try {
-    localStorage.setItem(PATIENT_REGISTRY_KEY, JSON.stringify(registry));
-  } catch {
-    // Storage full/blocked — still allow the session so the user isn't trapped.
-  }
-  const session: AuthSession = {
-    email,
-    role: 'patient',
-    name: data.fullName.trim(),
-    createdAt: new Date().toISOString(),
-    localFallback: true,
-  };
-  setSession(session);
-  return session;
-}
-
-/** Absolute URL that starts the server-side Google consent flow. */
-export function googleLoginUrl(clientId?: string): string {
-  const url = `${API_URL}/api/auth/google`;
-  return clientId ? `${url}?client_id=${encodeURIComponent(clientId)}` : url;
-}
-
-/**
- * Full-page redirect to Google — the API handles the callback and returns here.
- * The caller passes the client ID fetched from /api/auth/google/config so the
- * flow always uses the credentials that are active right now.
- */
-export function startGoogleLogin(clientId?: string): void {
-  window.location.href = googleLoginUrl(clientId);
-}
-
-/**
- * Finish a Google sign-in: the API handed us a JWT, exchange it for the user
- * profile and persist a normal session.
- */
-export async function completeGoogleLogin(token: string): Promise<AuthSession> {
-  const res = await fetch(`${API_URL}/api/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
+}): Promise<SignIn> {
+  const { status, data } = await postJson('/auth/login', {
+    email: input.email.trim(),
+    password: input.password,
+    ...(input.captchaToken ? { captchaToken: input.captchaToken } : {}),
   });
-  if (!res.ok) throw new Error('GOOGLE_LOGIN_FAILED');
-  const data = (await res.json()) as {
-    user?: {
-      email?: string;
-      name?: string;
-      role?: string;
-      authProvider?: string;
-      profileCompleted?: boolean;
-      emailVerified?: boolean;
-      avatarUrl?: string;
-      permissions?: string[];
-    };
-  };
-  const user = data.user ?? {};
-  const email = typeof user.email === 'string' ? user.email : '';
-  const role: Role =
-    user.role === 'admin' || user.role === 'staff' || user.role === 'patient' ? user.role : inferLocalRole(email);
-  const session: AuthSession = {
-    email,
-    role,
-    name: typeof user.name === 'string' ? user.name : undefined,
-    authProvider: user.authProvider === 'google' ? 'google' : user.authProvider === 'local' ? 'local' : undefined,
-    profileCompleted: typeof user.profileCompleted === 'boolean' ? user.profileCompleted : undefined,
-    emailVerified: typeof user.emailVerified === 'boolean' ? user.emailVerified : undefined,
-    avatarUrl: typeof user.avatarUrl === 'string' ? user.avatarUrl : undefined,
-    permissions: Array.isArray(user.permissions)
-      ? user.permissions.filter((p): p is string => typeof p === 'string')
-      : undefined,
-    token,
-    createdAt: new Date().toISOString(),
-  };
-  setSession(session);
-  return session;
+  if (status === 200) return startSession(data);
+  // 401 keeps the API's generic wording (plus the tries left); 400, 429 and 503
+  // explain themselves too.
+  throw new AuthError(apiMessage(data) || 'Sign-in failed. Try again.');
+}
+
+export async function registerPatient(data: RegisterData): Promise<SignIn> {
+  const { status, data: resData } = await postJson('/auth/register', {
+    fullName: data.fullName.trim(),
+    birthdate: data.birthdate,
+    sex: data.sex,
+    address: data.address.trim(),
+    householdNumber: data.householdNumber.trim(),
+    contactNumber: data.contactNumber.trim(),
+    philHealthNumber: data.philHealthNumber.trim() || undefined,
+    emergencyName: data.emergencyName.trim(),
+    emergencyNumber: data.emergencyNumber.trim(),
+    email: data.email.trim(),
+    password: data.password,
+    consent: data.consent,
+    ...(data.captchaToken ? { captchaToken: data.captchaToken } : {}),
+  });
+  if (status === 201) return startSession(resData);
+  if (status === 409) throw new DuplicateEmailError();
+  throw new AuthError(firstFieldError(resData) || apiMessage(resData) || 'Registration failed. Try again.');
+}
+
+/**
+ * Start Google sign-in: the API answers with an `authorize` link and this app
+ * opens it. The caller passes the client ID fetched from /auth/google/config so
+ * the flow always uses the credentials that are active right now.
+ */
+export async function startGoogleLogin(clientId?: string): Promise<void> {
+  const query = clientId ? `?client_id=${encodeURIComponent(clientId)}` : '';
+  const res = await fetch(`${API_BASE}/auth/google${query}`, { cache: 'no-store' });
+  const data = (await res.json().catch(() => null)) as { _links?: ApiLinks } | null;
+  const authorize = data?._links?.authorize?.href;
+  if (!res.ok || !authorize) throw new AuthError(apiMessage(data) || 'Google sign-in is not available right now.');
+  window.location.assign(authorize);
+}
+
+/** Finish Google sign-in: hand the values Google returned to the API. */
+export async function completeGoogleLogin(input: {
+  code: string | null;
+  state: string | null;
+  error: string | null;
+}): Promise<SignIn> {
+  const { status, data } = await postJson('/auth/google/callback', {
+    ...(input.code ? { code: input.code } : {}),
+    ...(input.state ? { state: input.state } : {}),
+    ...(input.error ? { error: input.error } : {}),
+  });
+  if (status === 200) return startSession(data);
+  throw new AuthError(apiMessage(data) || 'Sign-in failed. Please try again.');
 }
 
 /** First field error the API described, so the form can point at the input. */
@@ -375,7 +280,7 @@ export async function requestPasswordReset(input: {
   email: string;
   captchaToken?: string;
 }): Promise<{ message: string; resendAfter: number }> {
-  const { status, data } = await postJson('/api/auth/password/forgot', {
+  const { status, data } = await postJson('/auth/password/forgot', {
     email: input.email.trim(),
     ...(input.captchaToken ? { captchaToken: input.captchaToken } : {}),
   });
@@ -395,7 +300,7 @@ export async function resetPasswordWithCode(input: {
   code: string;
   password: string;
 }): Promise<string> {
-  const { status, data } = await postJson('/api/auth/password/reset', {
+  const { status, data } = await postJson('/auth/password/reset', {
     email: input.email.trim(),
     code: input.code.trim(),
     password: input.password,
@@ -417,7 +322,7 @@ export async function changePassword(input: {
   const session = getSession();
   if (!session?.token) throw new AuthError('You need to be signed in to change your password.');
 
-  const res = await fetch(`${API_URL}/api/auth/password`, {
+  const res = await fetch(`${API_BASE}/auth/password`, {
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
@@ -447,7 +352,7 @@ export async function requestEmailVerification(): Promise<{ message: string; res
   const session = getSession();
   if (!session?.token) throw new AuthError('You need to be signed in to verify your email.');
 
-  const res = await fetch(`${API_URL}/api/auth/email/verify/request`, {
+  const res = await fetch(`${API_BASE}/auth/email/verify/request`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -471,7 +376,7 @@ export async function confirmEmailVerification(code: string): Promise<AuthSessio
   const session = getSession();
   if (!session?.token) throw new AuthError('You need to be signed in to verify your email.');
 
-  const res = await fetch(`${API_URL}/api/auth/email/verify/confirm`, {
+  const res = await fetch(`${API_BASE}/auth/email/verify/confirm`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

@@ -11,6 +11,7 @@ import {
   updatePatientRecord,
 } from '../controllers/patient.controller.js';
 import { requireAuth, requirePermission, requireRole } from '../middleware/requireAuth.js';
+import { requireVersion } from '../middleware/concurrency.js';
 import { requireSuperPin } from '../middleware/requireSuperPin.js';
 
 export const patientRouter = Router();
@@ -40,6 +41,7 @@ patientRouter.patch(
   requireAuth,
   requireRole('staff', 'admin'),
   requirePermission('patients.manage'),
+  requireVersion,
   updatePatientRecord,
 );
 patientRouter.patch(
@@ -47,6 +49,7 @@ patientRouter.patch(
   requireAuth,
   requireRole('staff', 'admin'),
   requirePermission('patients.manage'),
+  requireVersion,
   updatePatientMedical,
 );
 // Admin only, and the superadmin PIN is required: the account is anonymized.

@@ -13,7 +13,6 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { patientNav } from '../../components/patient-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -29,6 +28,7 @@ import { CATEGORY_LABELS, listAnnouncements, myAppointments, type Announcement, 
 import { googleCalendarAddUrl } from '../../lib/calendar-link';
 import { getTodayService } from '../../lib/schedule';
 import { cn } from '../../lib/utils';
+import { screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/app/dashboard')({
   component: PatientDashboard,
@@ -214,8 +214,6 @@ function PatientDashboard() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${service.name} — ${service.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
     >
       {/* Greeting: the page's one warm moment, without a saturated block. */}
       <motion.section
@@ -244,7 +242,7 @@ function PatientDashboard() {
               Walk-ins are welcome on service days — booking ahead keeps your wait short.
             </p>
           </div>
-          <Link to="/app/appointments/new" search={{ service: undefined }} className={`${primaryButton} shrink-0`}>
+          <Link to={screenPath('patient-book-appointment')} search={{ service: undefined }} className={`${primaryButton} shrink-0`}>
             <Plus size={17} aria-hidden />
             Book appointment
           </Link>
@@ -329,7 +327,7 @@ function PatientDashboard() {
                     </p>
                   )}
                   <Link
-                    to="/app/appointments"
+                    to={screenPath('patient-appointments')}
                     className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--brand-deep)] hover:underline hover:underline-offset-4"
                   >
                     Manage
@@ -343,7 +341,7 @@ function PatientDashboard() {
                   No upcoming visit. Book one and your confirmed appointment and reminders will appear here.
                 </p>
                 <Link
-                  to="/app/appointments/new"
+                  to={screenPath('patient-book-appointment')}
                   search={{ service: undefined }}
                   className={`${primaryButton} mt-4 h-10 text-[13px]`}
                 >
@@ -366,7 +364,7 @@ function PatientDashboard() {
             description="Schedule changes, vaccination days and advisories."
             action={
               <Link
-                to="/app/announcements"
+                to={screenPath('patient-announcements')}
                 className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--brand-deep)] hover:underline hover:underline-offset-4"
               >
                 View all

@@ -26,6 +26,7 @@ function requireDB(res) {
 
 // Patients may cancel until this many hours before the appointment day starts
 // (00:00 Philippine time, UTC+8 — appointments store a date only, no clock time).
+// BUSINESS LOGIC: patients may cancel online until 24 hours before the day.
 const CANCEL_CUTOFF_HOURS = 24;
 
 function cancelDeadline(day) {
@@ -51,6 +52,7 @@ function present(a) {
   };
 }
 
+// BUSINESS LOGIC: booking — an active service, on one of its service days, within the next 30 days.
 export const bookAppointment = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const parsed = bookSchema.safeParse(req.body);
@@ -113,7 +115,7 @@ export const bookAppointment = asyncHandler(async (req, res) => {
     type: 'new-request',
     title: `New request: ${appt.service.name} on ${appt.day}`,
     body: 'A patient requested an appointment that needs review.',
-    link: '/staff/appointments',
+    link: 'staff-appointments',
     keyPrefix: `new-request:${appt._id}`,
   }).catch(() => {});
 
@@ -130,6 +132,7 @@ export const myAppointments = asyncHandler(async (req, res) => {
   res.json({ success: true, appointments: appointments.map(present) });
 });
 
+// BUSINESS LOGIC: only pending/confirmed visits, and only before the cutoff, can be cancelled.
 export const cancelAppointment = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const before = await Appointment.findOne({ _id: req.params.id, patient: req.user.id }).lean();
@@ -179,7 +182,7 @@ export const cancelAppointment = asyncHandler(async (req, res) => {
     type: 'appointment-cancelled',
     title: `Cancelled: ${appt.service.name} on ${appt.day}`,
     body: 'A patient cancelled an appointment.',
-    link: '/staff/appointments',
+    link: 'staff-appointments',
     keyPrefix: `cancelled:${appt._id}`,
   }).catch(() => {});
   // Remove the mirrored event if one exists. Appointment cancellation succeeds

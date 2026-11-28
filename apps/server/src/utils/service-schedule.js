@@ -1,4 +1,4 @@
-// Single source of truth for service-day rules (weekly / nth-weekday / as-needed).
+// BUSINESS LOGIC: single source of truth for service-day rules (weekly / nth-weekday / as-needed).
 // All dates are plain "YYYY-MM-DD" calendar days (no timezone math): weekday is
 // derived from the date parts, and horizon checks compare ISO strings.
 

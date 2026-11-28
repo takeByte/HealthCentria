@@ -1,4 +1,6 @@
-import { getSession } from './auth';
+import { getSession, type ApiUser } from './auth';
+import { API_BASE } from './config';
+import type { ApiLink, ApiLinks, Navigation } from './navigation';
 import { reportEditConflict } from './edit-conflict';
 import { currentSocketId } from './realtime';
 
@@ -160,7 +162,6 @@ const EDIT_CONFLICT_CODES = new Set(['EDIT_CONFLICT', 'VERSION_CONFLICT']);
 const CONFLICT_FALLBACK =
   'This record was changed by someone else. Reload to see the latest version, then make your change again.';
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:5000';
 
 /**
  * Email confirmation the superadmin already granted for the change being
@@ -185,13 +186,13 @@ function pinHeader(pin: string): Record<string, string> {
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch(`${API_URL}/api/health`);
+  const res = await fetch(`${API_BASE}/health`);
   if (!res.ok) throw new Error(`API responded with ${res.status}`);
   return res.json() as Promise<HealthResponse>;
 }
 
 /**
- * Idempotency-Key for "create" requests (API v2). A double-click or a quick retry
+ * Idempotency-Key for "create" requests. A double-click or a quick retry
  * sends the same request twice within a moment; they share one key so the server
  * creates the record once. A later, deliberate repeat gets a fresh key.
  */
@@ -234,7 +235,7 @@ async function apiFetch<T>(
 ): Promise<T> {
   const token = getSession()?.token;
   const send = () =>
-    fetch(`${API_URL}${path}`, {
+    fetch(`${API_BASE}${path}`, {
       method: options.method ?? 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -289,12 +290,12 @@ export type ApprovalState = 'pending' | 'approved' | 'denied' | 'expired' | 'use
 
 /** The requesting admin polls this while waiting for the superadmin's click. */
 export function getApprovalStatus(approvalId: string): Promise<{ status: ApprovalState; expiresAt: number }> {
-  return apiFetch(`/api/approvals/status/${encodeURIComponent(approvalId)}`);
+  return apiFetch(`/approvals/status/${encodeURIComponent(approvalId)}`);
 }
 
 /** Closing the waiting dialog withdraws the request so the emailed link stops working. */
 export function cancelApprovalRequest(approvalId: string): Promise<{ success: boolean }> {
-  return apiFetch(`/api/approvals/status/${encodeURIComponent(approvalId)}`, { method: 'DELETE' });
+  return apiFetch(`/approvals/status/${encodeURIComponent(approvalId)}`, { method: 'DELETE' });
 }
 
 export interface ApprovalInfo {
@@ -308,16 +309,16 @@ export interface ApprovalInfo {
 
 /** Public: what the superadmin sees after opening the emailed link. */
 export function getApprovalInfo(token: string): Promise<{ approval: ApprovalInfo }> {
-  return apiFetch(`/api/approvals/${encodeURIComponent(token)}`);
+  return apiFetch(`/approvals/${encodeURIComponent(token)}`);
 }
 
 /** Public: the superadmin's decision. */
 export function decideApproval(token: string, decision: 'confirm' | 'deny'): Promise<{ status: ApprovalState }> {
-  return apiFetch(`/api/approvals/${encodeURIComponent(token)}/${decision}`, { method: 'POST' });
+  return apiFetch(`/approvals/${encodeURIComponent(token)}/${decision}`, { method: 'POST' });
 }
 
 export function listServices(): Promise<{ services: Service[] }> {
-  return apiFetch('/api/services');
+  return apiFetch('/services');
 }
 
 export interface ServiceInput {
@@ -328,7 +329,7 @@ export interface ServiceInput {
 }
 
 export function createService(input: ServiceInput): Promise<{ service: Service }> {
-  return apiFetch('/api/services', { method: 'POST', body: input });
+  return apiFetch('/services', { method: 'POST', body: input });
 }
 
 export function updateService(
@@ -337,7 +338,7 @@ export function updateService(
   version: number,
   owner?: string,
 ): Promise<{ service: Service }> {
-  return apiFetch(`/api/v2/services/${id}`, {
+  return apiFetch(`/services/${id}`, {
     method: 'PATCH',
     body: { ...input, version },
     headers: owner ? { 'X-Edit-Owner': owner } : {},
@@ -345,7 +346,7 @@ export function updateService(
 }
 
 export function validDates(serviceId: string, days = 30): Promise<{ dates: string[] }> {
-  return apiFetch(`/api/services/${serviceId}/valid-dates?days=${days}`);
+  return apiFetch(`/services/${serviceId}/valid-dates?days=${days}`);
 }
 
 export function bookAppointment(input: {
@@ -353,20 +354,20 @@ export function bookAppointment(input: {
   day: string;
   timePreference?: string;
   notes?: string;
-}): Promise<{ appointment: Appointment }> {
-  return apiFetch('/api/v2/appointments', {
+}): Promise<{ appointment: Appointment; _links: ApiLinks }> {
+  return apiFetch('/appointments', {
     method: 'POST',
     body: input,
-    headers: idempotencyHeaders('/api/v2/appointments', input),
+    headers: idempotencyHeaders('/appointments', input),
   });
 }
 
 export function myAppointments(): Promise<{ appointments: Appointment[] }> {
-  return apiFetch('/api/appointments/mine');
+  return apiFetch('/appointments/mine');
 }
 
 export function cancelAppointment(id: string): Promise<{ appointment: Appointment }> {
-  return apiFetch(`/api/appointments/${id}/cancel`, { method: 'PATCH' });
+  return apiFetch(`/appointments/${id}/cancel`, { method: 'PATCH' });
 }
 
 export interface PatientProfileInput {
@@ -392,8 +393,10 @@ export interface PatientProfileUser {
 }
 
 /** Complete a patient's profile after Google sign-in (or after a partial save). */
-export function completePatientProfile(input: PatientProfileInput): Promise<{ success: true; user: PatientProfileUser }> {
-  return apiFetch('/api/patients/profile', { method: 'PUT', body: input });
+export function completePatientProfile(
+  input: PatientProfileInput,
+): Promise<{ success: true; user: PatientProfileUser & ApiUser; navigation: Navigation; _links: ApiLinks }> {
+  return apiFetch('/patients/profile', { method: 'PUT', body: input });
 }
 
 export function queueAppointments(filters: {
@@ -408,28 +411,28 @@ export function queueAppointments(filters: {
   if (filters.from) params.set('from', filters.from);
   if (filters.to) params.set('to', filters.to);
   const qs = params.toString();
-  return apiFetch(`/api/appointments${qs ? `?${qs}` : ''}`);
+  return apiFetch(`/appointments${qs ? `?${qs}` : ''}`);
 }
 
 /** Staff/admin: link to the mirrored Google Calendar, only when sync is configured and on. */
 export function getCalendarLink(): Promise<{ success: true; available: boolean; url: string }> {
-  return apiFetch('/api/appointments/calendar-link');
+  return apiFetch('/appointments/calendar-link');
 }
 
 export function confirmAppointment(id: string): Promise<{ appointment: StaffAppointment }> {
-  return apiFetch(`/api/appointments/${id}/confirm`, { method: 'PATCH' });
+  return apiFetch(`/appointments/${id}/confirm`, { method: 'PATCH' });
 }
 
 export function declineAppointment(id: string, reason: string): Promise<{ appointment: StaffAppointment }> {
-  return apiFetch(`/api/appointments/${id}/decline`, { method: 'PATCH', body: { reason } });
+  return apiFetch(`/appointments/${id}/decline`, { method: 'PATCH', body: { reason } });
 }
 
 export function completeAppointment(
   id: string,
   clinical: { diagnosis?: string; prescription?: string; visitNotes?: string } = {},
   owner?: string,
-): Promise<{ appointment: StaffAppointment }> {
-  return apiFetch(`/api/appointments/${id}/complete`, {
+): Promise<{ appointment: StaffAppointment; _links: ApiLinks }> {
+  return apiFetch(`/appointments/${id}/complete`, {
     method: 'PATCH',
     body: clinical,
     headers: owner ? { 'X-Edit-Owner': owner } : {},
@@ -442,8 +445,8 @@ export function updateAppointmentRecord(
   clinical: { diagnosis?: string; prescription?: string; visitNotes?: string },
   version: number,
   owner?: string,
-): Promise<{ appointment: StaffAppointment }> {
-  return apiFetch(`/api/v2/appointments/${id}/record`, {
+): Promise<{ appointment: StaffAppointment; _links: ApiLinks }> {
+  return apiFetch(`/appointments/${id}/record`, {
     method: 'PATCH',
     body: { ...clinical, version },
     headers: owner ? { 'X-Edit-Owner': owner } : {},
@@ -474,7 +477,7 @@ function lockHeaders(owner: string, nonce?: string): Record<string, string> {
 
 /** Who is editing each section right now. */
 export function getVisitLocks(id: string, owner: string): Promise<{ locks: VisitLocks }> {
-  return apiFetch(`/api/appointments/${id}/record/locks`, { headers: lockHeaders(owner) });
+  return apiFetch(`/appointments/${id}/record/locks`, { headers: lockHeaders(owner) });
 }
 
 /** Claim all three sections when the visit screen opens. */
@@ -483,7 +486,7 @@ export function acquireVisitLocks(
   owner: string,
   nonce: string,
 ): Promise<{ locks: VisitLocks; blocked: VisitLockSection[]; heartbeatMs: number }> {
-  return apiFetch(`/api/appointments/${id}/record/locks/acquire`, {
+  return apiFetch(`/appointments/${id}/record/locks/acquire`, {
     method: 'POST',
     headers: lockHeaders(owner, nonce),
   });
@@ -491,7 +494,7 @@ export function acquireVisitLocks(
 
 /** Give the sections back (save, cancel, or leaving the screen). */
 export function releaseVisitLocks(id: string, owner: string, nonce?: string): Promise<{ released: number }> {
-  return apiFetch(`/api/appointments/${id}/record/locks/release`, {
+  return apiFetch(`/appointments/${id}/record/locks/release`, {
     method: 'POST',
     headers: lockHeaders(owner, nonce),
   });
@@ -515,7 +518,7 @@ export function getRecordLock(
   id: string,
   owner: string,
 ): Promise<{ lock: RecordLockInfo | null }> {
-  return apiFetch(`/api/edit-locks/${resource}/${encodeURIComponent(id)}`, {
+  return apiFetch(`/edit-locks/${resource}/${encodeURIComponent(id)}`, {
     headers: lockHeaders(owner),
   });
 }
@@ -532,7 +535,7 @@ export function acquireRecordLock(
   blocked: RecordLockInfo | null;
   heartbeatMs: number;
 }> {
-  return apiFetch(`/api/edit-locks/${resource}/${encodeURIComponent(id)}/acquire`, {
+  return apiFetch(`/edit-locks/${resource}/${encodeURIComponent(id)}/acquire`, {
     method: 'POST',
     headers: lockHeaders(owner, nonce),
   });
@@ -545,7 +548,7 @@ export function releaseRecordLock(
   owner: string,
   nonce?: string,
 ): Promise<{ released: number }> {
-  return apiFetch(`/api/edit-locks/${resource}/${encodeURIComponent(id)}/release`, {
+  return apiFetch(`/edit-locks/${resource}/${encodeURIComponent(id)}/release`, {
     method: 'POST',
     headers: lockHeaders(owner, nonce),
   });
@@ -558,7 +561,7 @@ export function getRecordLocks(
   owner: string,
 ): Promise<{ locks: Record<string, RecordLockInfo> }> {
   const query = ids.map((id) => encodeURIComponent(id)).join(',');
-  return apiFetch(`/api/edit-locks/${resource}?ids=${query}`, { headers: lockHeaders(owner) });
+  return apiFetch(`/edit-locks/${resource}?ids=${query}`, { headers: lockHeaders(owner) });
 }
 
 export type AnnouncementCategory = 'schedule-change' | 'vaccination-day' | 'health-advisory' | 'general';
@@ -594,7 +597,7 @@ export const CATEGORY_LABELS: Record<AnnouncementCategory, string> = {
 };
 
 export function listAnnouncements(): Promise<{ announcements: Announcement[] }> {
-  return apiFetch('/api/announcements');
+  return apiFetch('/announcements');
 }
 
 export function createAnnouncement(input: {
@@ -604,10 +607,10 @@ export function createAnnouncement(input: {
   pinned: boolean;
   images?: AnnouncementImage[];
 }): Promise<{ announcement: Announcement }> {
-  return apiFetch('/api/v2/announcements', {
+  return apiFetch('/announcements', {
     method: 'POST',
     body: input,
-    headers: idempotencyHeaders('/api/v2/announcements', input),
+    headers: idempotencyHeaders('/announcements', input),
   });
 }
 
@@ -624,7 +627,7 @@ export function updateAnnouncement(
   version: number,
   owner?: string,
 ): Promise<{ announcement: Announcement }> {
-  return apiFetch(`/api/v2/announcements/${id}`, {
+  return apiFetch(`/announcements/${id}`, {
     method: 'PATCH',
     body: { ...input, version },
     headers: owner ? { 'X-Edit-Owner': owner } : {},
@@ -640,11 +643,11 @@ export function syncAnnouncement(
   id: string,
   since: number,
 ): Promise<{ changed: boolean; version: number; announcement?: Announcement }> {
-  return apiFetch(`/api/sync/announcements/${encodeURIComponent(id)}?since=${since}`);
+  return apiFetch(`/sync/announcements/${encodeURIComponent(id)}?since=${since}`);
 }
 
 export function deleteAnnouncement(id: string): Promise<{ success: boolean }> {
-  return apiFetch(`/api/announcements/${id}`, { method: 'DELETE' });
+  return apiFetch(`/announcements/${id}`, { method: 'DELETE' });
 }
 
 export type NotificationType =
@@ -660,21 +663,22 @@ export interface NotificationItem {
   type: NotificationType;
   title: string;
   body: string;
-  link: string;
+  /** `target` names the screen the notification opens. */
+  _links?: ApiLinks;
   read: boolean;
   createdAt: string;
 }
 
 export function listNotifications(): Promise<{ unread: number; notifications: NotificationItem[] }> {
-  return apiFetch('/api/notifications');
+  return apiFetch('/notifications');
 }
 
 export function markNotificationRead(id: string): Promise<{ notification: NotificationItem }> {
-  return apiFetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
+  return apiFetch(`/notifications/${id}/read`, { method: 'PATCH' });
 }
 
 export function markAllNotificationsRead(): Promise<{ success: boolean }> {
-  return apiFetch('/api/notifications/read-all', { method: 'POST' });
+  return apiFetch('/notifications/read-all', { method: 'POST' });
 }
 
 /** Emergency walk-in: only the name is required; the rest is completed later. */
@@ -692,7 +696,7 @@ export interface WalkInNewPatient {
 }
 
 export function lookupPatient(email: string): Promise<{ patient: { id: string; name: string; email: string } }> {
-  return apiFetch(`/api/appointments/lookup-patient?email=${encodeURIComponent(email)}`);
+  return apiFetch(`/appointments/lookup-patient?email=${encodeURIComponent(email)}`);
 }
 
 export function walkInAppointment(input: {
@@ -704,10 +708,10 @@ export function walkInAppointment(input: {
   /** Create a new record even though a patient with the same name exists. */
   allowDuplicate?: boolean;
 }): Promise<{ appointment: StaffAppointment; passwordSetup?: 'emailed' | 'none'; emailSent?: boolean }> {
-  return apiFetch('/api/v2/appointments/walk-in', {
+  return apiFetch('/appointments/walk-in', {
     method: 'POST',
     body: input,
-    headers: idempotencyHeaders('/api/v2/appointments/walk-in', input),
+    headers: idempotencyHeaders('/appointments/walk-in', input),
   });
 }
 
@@ -741,10 +745,11 @@ export interface VisitContext {
   appointment: PatientVisit & { timePreference: 'morning' | 'afternoon' | 'any'; notes: string };
   patient: PatientDetail;
   visits: PatientVisit[];
+  _links?: ApiLinks;
 }
 
 export function getVisitContext(appointmentId: string): Promise<VisitContext> {
-  return apiFetch(`/api/appointments/${encodeURIComponent(appointmentId)}/visit`);
+  return apiFetch(`/appointments/${encodeURIComponent(appointmentId)}/visit`);
 }
 
 export const BLOOD_TYPES = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
@@ -807,11 +812,11 @@ export interface PatientRecordInput {
 
 export function listPatients(search = ''): Promise<{ patients: PatientSummary[] }> {
   const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
-  return apiFetch(`/api/patients${qs}`);
+  return apiFetch(`/patients${qs}`);
 }
 
 export function getPatient(id: string): Promise<{ patient: PatientDetail; visits: PatientVisit[] }> {
-  return apiFetch(`/api/patients/${id}`);
+  return apiFetch(`/patients/${id}`);
 }
 
 /** Optional emails a patient controls from Settings. Verification and reset codes are never affected. */
@@ -821,18 +826,18 @@ export interface EmailPreferences {
 }
 
 export function getEmailPreferences(): Promise<{ preferences: EmailPreferences }> {
-  return apiFetch('/api/patients/email-preferences');
+  return apiFetch('/patients/email-preferences');
 }
 
 export function updateEmailPreferences(
   input: Partial<EmailPreferences>,
 ): Promise<{ preferences: EmailPreferences }> {
-  return apiFetch('/api/patients/email-preferences', { method: 'PUT', body: input });
+  return apiFetch('/patients/email-preferences', { method: 'PUT', body: input });
 }
 
 /** The signed-in patient's own chart. */
 export function getMyPatientProfile(): Promise<{ patient: PatientDetail }> {
-  return apiFetch('/api/patients/profile');
+  return apiFetch('/patients/profile');
 }
 
 /** Staff/admin corrections to a patient chart. */
@@ -844,8 +849,8 @@ export function getMyPatientProfile(): Promise<{ patient: PatientDetail }> {
 export function deletePatientAccount(
   id: string,
   pin: string,
-): Promise<{ success: true; cancelled: number; keptVisits: number }> {
-  return apiFetch(`/api/patients/${id}/delete`, {
+): Promise<{ success: true; cancelled: number; keptVisits: number; _links: ApiLinks }> {
+  return apiFetch(`/patients/${id}/delete`, {
     method: 'POST',
     headers: pinHeader(pin),
   });
@@ -856,7 +861,7 @@ export function updatePatientRecord(
   input: PatientRecordInput,
   version: number,
 ): Promise<{ patient: PatientDetail }> {
-  return apiFetch(`/api/v2/patients/${id}`, { method: 'PATCH', body: { ...input, version }, handleConflict: true });
+  return apiFetch(`/patients/${id}`, { method: 'PATCH', body: { ...input, version }, handleConflict: true });
 }
 
 /** Staff/admin: replace a patient's medical profile. */
@@ -865,7 +870,7 @@ export function updatePatientMedical(
   input: MedicalProfileInput,
   version: number,
 ): Promise<{ patient: PatientDetail }> {
-  return apiFetch(`/api/v2/patients/${id}/medical`, { method: 'PATCH', body: { ...input, version }, handleConflict: true });
+  return apiFetch(`/patients/${id}/medical`, { method: 'PATCH', body: { ...input, version }, handleConflict: true });
 }
 
 export type ReportRange = 'today' | 'week' | 'month';
@@ -888,7 +893,7 @@ export interface VisitsPerServiceRow {
 export function visitsPerService(
   range: ReportRange = 'month',
 ): Promise<ReportRangeMeta & { total: number; rows: VisitsPerServiceRow[] }> {
-  return apiFetch(`/api/reports/visits-per-service?range=${range}`);
+  return apiFetch(`/reports/visits-per-service?range=${range}`);
 }
 
 export interface AppointmentsByStatusTotals {
@@ -908,7 +913,7 @@ export interface AppointmentsByStatusRow extends AppointmentsByStatusTotals {
 export function appointmentsByStatus(
   range: ReportRange = 'month',
 ): Promise<ReportRangeMeta & { totals: AppointmentsByStatusTotals; rows: AppointmentsByStatusRow[] }> {
-  return apiFetch(`/api/reports/appointments-by-status?range=${range}`);
+  return apiFetch(`/reports/appointments-by-status?range=${range}`);
 }
 
 export interface PatientReportRow {
@@ -946,7 +951,7 @@ export function monthlyTrends(): Promise<{
   months: MonthlyTrendMonth[];
   series: MonthlyTrendSeries[];
 }> {
-  return apiFetch('/api/reports/monthly-trends');
+  return apiFetch('/reports/monthly-trends');
 }
 
 export function patientReport(
@@ -954,13 +959,13 @@ export function patientReport(
 ): Promise<
   ReportRangeMeta & { total: number; newInPeriod: number; seenInPeriod: number; rows: PatientReportRow[] }
 > {
-  return apiFetch(`/api/reports/patients?range=${range}`);
+  return apiFetch(`/reports/patients?range=${range}`);
 }
 
 /** Downloads a report as a real PDF through the authenticated API. */
 export async function downloadReportPdf(report: ReportKind, range: ReportRange): Promise<void> {
   const token = getSession()?.token;
-  const res = await fetch(`${API_URL}/api/reports/export.pdf?report=${report}&range=${range}`, {
+  const res = await fetch(`${API_BASE}/reports/export.pdf?report=${report}&range=${range}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
@@ -998,12 +1003,12 @@ export interface SheetsExportResult {
 
 /** Writes the visits-per-service report to a new tab in the export spreadsheet. */
 export function exportVisitsToSheets(days = 30): Promise<SheetsExportResult> {
-  return apiFetch(`/api/reports/visits-per-service/sheets?days=${days}`, { method: 'POST' });
+  return apiFetch(`/reports/visits-per-service/sheets?days=${days}`, { method: 'POST' });
 }
 
 export async function downloadVisitsCsv(days = 30): Promise<void> {
   const token = getSession()?.token;
-  const res = await fetch(`${API_URL}/api/reports/visits-per-service/export?days=${days}`, {
+  const res = await fetch(`${API_BASE}/reports/visits-per-service/export?days=${days}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
@@ -1050,7 +1055,7 @@ export interface ExportRecipientOptions {
 
 /** Active staff and admins that can be picked to receive a PDF's Drive link. */
 export function listExportRecipients(): Promise<ExportRecipientOptions> {
-  return apiFetch('/api/reports/export-recipients');
+  return apiFetch('/reports/export-recipients');
 }
 
 export interface PdfExportResult {
@@ -1097,7 +1102,7 @@ async function downloadPdf(
   extra: { body?: Record<string, unknown>; headers?: Record<string, string> } = {},
 ): Promise<PdfExportResult> {
   const token = getSession()?.token;
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1131,7 +1136,7 @@ async function downloadPdf(
 
 /** Visits-per-service PDF: downloads it and, if chosen, uploads to Drive and emails the link. */
 export function exportVisitsPdf(days: number, options: PdfExportOptions): Promise<PdfExportResult> {
-  return downloadPdf(`/api/reports/visits-per-service/pdf?days=${days}`, options);
+  return downloadPdf(`/reports/visits-per-service/pdf?days=${days}`, options);
 }
 
 export function overview(): Promise<{
@@ -1140,7 +1145,7 @@ export function overview(): Promise<{
   totalPatients: number;
   activeStaff?: number;
 }> {
-  return apiFetch('/api/reports/overview');
+  return apiFetch('/reports/overview');
 }
 
 export interface StaffAccount {
@@ -1157,7 +1162,7 @@ export interface StaffAccount {
 }
 
 export function listStaffAccounts(): Promise<{ accounts: StaffAccount[] }> {
-  return apiFetch('/api/staff-accounts');
+  return apiFetch('/staff-accounts');
 }
 
 export function createStaffAccount(input: {
@@ -1167,11 +1172,11 @@ export function createStaffAccount(input: {
   role?: 'staff' | 'admin';
   permissions?: string[];
 }, pin?: string): Promise<{ account: StaffAccount }> {
-  return apiFetch('/api/v2/staff-accounts', {
+  return apiFetch('/staff-accounts', {
     method: 'POST',
     body: input,
     headers: {
-      ...idempotencyHeaders('/api/v2/staff-accounts', { ...input, password: '' }),
+      ...idempotencyHeaders('/staff-accounts', { ...input, password: '' }),
       ...(pin ? pinHeader(pin) : {}),
     },
   });
@@ -1189,7 +1194,7 @@ export function updateStaffAccount(
   version: number,
   pin?: string,
 ): Promise<{ account: StaffAccount }> {
-  return apiFetch(`/api/v2/staff-accounts/${id}`, {
+  return apiFetch(`/staff-accounts/${id}`, {
     method: 'PATCH',
     body: { ...input, version },
     ...(pin ? { headers: pinHeader(pin) } : {}),
@@ -1209,7 +1214,7 @@ export interface MyAccount {
 }
 
 export function getMyAccount(): Promise<{ user: MyAccount }> {
-  return apiFetch('/api/auth/me');
+  return apiFetch('/auth/me');
 }
 
 export function updateMyAccount(input: {
@@ -1217,14 +1222,14 @@ export function updateMyAccount(input: {
   contactNumber?: string;
   avatarUrl?: string;
 }): Promise<{ user: MyAccount }> {
-  return apiFetch('/api/auth/me', { method: 'PATCH', body: input });
+  return apiFetch('/auth/me', { method: 'PATCH', body: input });
 }
 
 export function changeMyPassword(input: {
   currentPassword: string;
   newPassword: string;
 }): Promise<{ success: boolean }> {
-  return apiFetch('/api/auth/change-password', { method: 'POST', body: input });
+  return apiFetch('/auth/change-password', { method: 'POST', body: input });
 }
 
 export interface AuthSettings {
@@ -1252,7 +1257,7 @@ export interface GoogleIntegrationSettings {
 }
 
 export function getGoogleIntegrationSettings(): Promise<{ success: true } & GoogleIntegrationSettings> {
-  return apiFetch('/api/admin/settings/google');
+  return apiFetch('/admin/settings/google');
 }
 
 export function updateGoogleIntegrationSettings(
@@ -1262,7 +1267,7 @@ export function updateGoogleIntegrationSettings(
   },
   pin: string,
 ): Promise<{ success: true } & GoogleIntegrationSettings> {
-  return apiFetch('/api/admin/settings/google', { method: 'PUT', body: input, headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/google', { method: 'PUT', body: input, headers: pinHeader(pin) });
 }
 
 /**
@@ -1273,11 +1278,11 @@ export function testGoogleIntegrationSettings(input: {
   clientId?: string;
   clientSecret?: string;
 }): Promise<{ success: true; message: string }> {
-  return apiFetch('/api/admin/settings/google/test', { method: 'POST', body: input });
+  return apiFetch('/admin/settings/google/test', { method: 'POST', body: input });
 }
 
 export function resetGoogleIntegrationSettings(pin: string): Promise<{ success: true } & GoogleIntegrationSettings> {
-  return apiFetch('/api/admin/settings/google', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/google', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 export interface RecaptchaIntegrationSettings {
@@ -1289,7 +1294,7 @@ export interface RecaptchaIntegrationSettings {
 }
 
 export function getRecaptchaIntegrationSettings(): Promise<{ success: true } & RecaptchaIntegrationSettings> {
-  return apiFetch('/api/admin/settings/recaptcha');
+  return apiFetch('/admin/settings/recaptcha');
 }
 
 export function updateRecaptchaIntegrationSettings(
@@ -1301,11 +1306,11 @@ export function updateRecaptchaIntegrationSettings(
   },
   pin: string,
 ): Promise<{ success: true } & RecaptchaIntegrationSettings> {
-  return apiFetch('/api/admin/settings/recaptcha', { method: 'PUT', body: input, headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/recaptcha', { method: 'PUT', body: input, headers: pinHeader(pin) });
 }
 
 export function resetRecaptchaIntegrationSettings(pin: string): Promise<{ success: true } & RecaptchaIntegrationSettings> {
-  return apiFetch('/api/admin/settings/recaptcha', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/recaptcha', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 export interface AssistantIntegrationSettings {
@@ -1321,25 +1326,25 @@ export interface AssistantIntegrationSettings {
 }
 
 export function getAssistantIntegrationSettings(): Promise<{ success: true } & AssistantIntegrationSettings> {
-  return apiFetch('/api/admin/settings/ai');
+  return apiFetch('/admin/settings/ai');
 }
 
 export function updateAssistantIntegrationSettings(
   input: { accountId?: string; apiToken?: string; model?: string; enabled?: boolean },
   pin: string,
 ): Promise<{ success: true } & AssistantIntegrationSettings> {
-  return apiFetch('/api/admin/settings/ai', { method: 'PUT', body: input, headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/ai', { method: 'PUT', body: input, headers: pinHeader(pin) });
 }
 
 export function resetAssistantIntegrationSettings(pin: string): Promise<{ success: true } & AssistantIntegrationSettings> {
-  return apiFetch('/api/admin/settings/ai', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/ai', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 /** Sends a one-line test request to Cloudflare with the active credentials. */
 export function testAssistantIntegration(
   input: { accountId?: string; apiToken?: string; model?: string } = {},
 ): Promise<{ success: true; message: string; model: string }> {
-  return apiFetch('/api/admin/settings/ai/test', { method: 'POST', body: input });
+  return apiFetch('/admin/settings/ai/test', { method: 'POST', body: input });
 }
 
 export interface UploadThingIntegrationSettings {
@@ -1350,20 +1355,20 @@ export interface UploadThingIntegrationSettings {
 }
 
 export function getUploadThingIntegrationSettings(): Promise<{ success: true } & UploadThingIntegrationSettings> {
-  return apiFetch('/api/admin/settings/uploadthing');
+  return apiFetch('/admin/settings/uploadthing');
 }
 
 export function updateUploadThingIntegrationSettings(
   input: { token: string },
   pin: string,
 ): Promise<{ success: true } & UploadThingIntegrationSettings> {
-  return apiFetch('/api/admin/settings/uploadthing', { method: 'PUT', body: input, headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/uploadthing', { method: 'PUT', body: input, headers: pinHeader(pin) });
 }
 
 export function resetUploadThingIntegrationSettings(
   pin: string,
 ): Promise<{ success: true } & UploadThingIntegrationSettings> {
-  return apiFetch('/api/admin/settings/uploadthing', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/uploadthing', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 export interface EmailIntegrationSettings {
@@ -1381,7 +1386,7 @@ export interface EmailIntegrationSettings {
 }
 
 export function getEmailIntegrationSettings(): Promise<{ success: true } & EmailIntegrationSettings> {
-  return apiFetch('/api/admin/settings/email');
+  return apiFetch('/admin/settings/email');
 }
 
 export function updateEmailIntegrationSettings(
@@ -1394,11 +1399,11 @@ export function updateEmailIntegrationSettings(
   },
   pin: string,
 ): Promise<{ success: true } & EmailIntegrationSettings> {
-  return apiFetch('/api/admin/settings/email', { method: 'PUT', body: input, headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/email', { method: 'PUT', body: input, headers: pinHeader(pin) });
 }
 
 export function resetEmailIntegrationSettings(pin: string): Promise<{ success: true } & EmailIntegrationSettings> {
-  return apiFetch('/api/admin/settings/email', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/email', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 export function testEmailDelivery(
@@ -1408,7 +1413,7 @@ export function testEmailDelivery(
   to: string;
   message: string;
 }> {
-  return apiFetch('/api/admin/settings/email/test', { method: 'POST', body: input });
+  return apiFetch('/admin/settings/email/test', { method: 'POST', body: input });
 }
 
 export interface GoogleCalendarSettings {
@@ -1431,14 +1436,14 @@ export interface CalendarSyncSummary {
 }
 
 export function getGoogleCalendarSettings(): Promise<{ success: true } & GoogleCalendarSettings> {
-  return apiFetch('/api/admin/settings/google-calendar');
+  return apiFetch('/admin/settings/google-calendar');
 }
 
 export function updateGoogleCalendarSettings(
   input: { enabled: boolean },
   pin: string,
 ): Promise<{ success: true } & GoogleCalendarSettings> {
-  return apiFetch('/api/admin/settings/google-calendar', { method: 'PATCH', body: input, headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/google-calendar', { method: 'PATCH', body: input, headers: pinHeader(pin) });
 }
 
 export function testGoogleCalendarConnection(): Promise<{
@@ -1446,7 +1451,7 @@ export function testGoogleCalendarConnection(): Promise<{
   calendarId: string;
   timezone: string;
 }> {
-  return apiFetch('/api/admin/settings/google-calendar/test', { method: 'POST' });
+  return apiFetch('/admin/settings/google-calendar/test', { method: 'POST' });
 }
 
 export function syncGoogleCalendar(): Promise<{
@@ -1455,7 +1460,7 @@ export function syncGoogleCalendar(): Promise<{
   upcoming: CalendarSyncSummary;
   status: GoogleCalendarSettings;
 }> {
-  return apiFetch('/api/admin/settings/google-calendar/sync', { method: 'POST' });
+  return apiFetch('/admin/settings/google-calendar/sync', { method: 'POST' });
 }
 
 export interface GoogleSheetsSettings {
@@ -1470,7 +1475,7 @@ export interface GoogleSheetsSettings {
 }
 
 export function getGoogleSheetsSettings(): Promise<{ success: true } & GoogleSheetsSettings> {
-  return apiFetch('/api/admin/settings/google-sheets');
+  return apiFetch('/admin/settings/google-sheets');
 }
 
 /** Tested (open + add/delete a tab) on the server before it is saved. */
@@ -1478,15 +1483,15 @@ export function updateGoogleSheetsSettings(
   input: { spreadsheetId: string },
   pin: string,
 ): Promise<{ success: true } & GoogleSheetsSettings> {
-  return apiFetch('/api/admin/settings/google-sheets', { method: 'PUT', body: input, headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/google-sheets', { method: 'PUT', body: input, headers: pinHeader(pin) });
 }
 
 export function resetGoogleSheetsSettings(pin: string): Promise<{ success: true } & GoogleSheetsSettings> {
-  return apiFetch('/api/admin/settings/google-sheets', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/google-sheets', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 export function testGoogleSheetsConnection(): Promise<{ success: true; title: string; url: string }> {
-  return apiFetch('/api/admin/settings/google-sheets/test', { method: 'POST' });
+  return apiFetch('/admin/settings/google-sheets/test', { method: 'POST' });
 }
 
 export interface GoogleDriveSettings {
@@ -1513,21 +1518,30 @@ export interface GoogleDriveSettings {
 }
 
 export function getGoogleDriveSettings(): Promise<{ success: true } & GoogleDriveSettings> {
-  return apiFetch('/api/admin/settings/google-drive');
+  return apiFetch('/admin/settings/google-drive');
 }
 
 /** Returns Google's consent URL; the page then navigates there. */
-export function startGoogleDriveConnect(pin: string): Promise<{ success: true; url: string }> {
-  return apiFetch('/api/admin/settings/google-drive/connect', { method: 'POST', headers: pinHeader(pin) });
+/** Finish connecting Drive with the values Google returned to this app. */
+export function completeGoogleDriveConnect(input: {
+  code?: string;
+  state?: string;
+  error?: string;
+}): Promise<{ success: true; message: string; _links: ApiLinks }> {
+  return apiFetch('/admin/settings/google-drive/callback', { method: 'POST', body: input });
+}
+
+export function startGoogleDriveConnect(pin: string): Promise<{ success: true; _links: { authorize: ApiLink } }> {
+  return apiFetch('/admin/settings/google-drive/connect', { method: 'POST', headers: pinHeader(pin) });
 }
 
 export function disconnectGoogleDrive(pin: string): Promise<{ success: true } & GoogleDriveSettings> {
-  return apiFetch('/api/admin/settings/google-drive/connection', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/google-drive/connection', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 /** Folder ID or drive.google.com link. The server checks the account can add files there first. */
 export function updateGoogleDriveFolder(folder: string, pin: string): Promise<{ success: true } & GoogleDriveSettings> {
-  return apiFetch('/api/admin/settings/google-drive/folder', {
+  return apiFetch('/admin/settings/google-drive/folder', {
     method: 'PUT',
     body: { folder },
     headers: pinHeader(pin),
@@ -1536,11 +1550,11 @@ export function updateGoogleDriveFolder(folder: string, pin: string): Promise<{ 
 
 /** Back to the .env folder, or HealthCentria's own "HealthCentria Reports" folder. */
 export function resetGoogleDriveFolder(pin: string): Promise<{ success: true } & GoogleDriveSettings> {
-  return apiFetch('/api/admin/settings/google-drive/folder', { method: 'DELETE', headers: pinHeader(pin) });
+  return apiFetch('/admin/settings/google-drive/folder', { method: 'DELETE', headers: pinHeader(pin) });
 }
 
 export function testGoogleDriveUpload(): Promise<{ success: true; folderName: string; folderUrl: string }> {
-  return apiFetch('/api/admin/settings/google-drive/test', { method: 'POST' });
+  return apiFetch('/admin/settings/google-drive/test', { method: 'POST' });
 }
 
 /**
@@ -1548,7 +1562,7 @@ export function testGoogleDriveUpload(): Promise<{ success: true; folderName: st
  * is public by design; the secret is never returned by this endpoint.
  */
 export async function getGoogleAuthConfig(): Promise<{ clientId: string }> {
-  const res = await fetch(`${API_URL}/api/auth/google/config`, { cache: 'no-store' });
+  const res = await fetch(`${API_BASE}/auth/google/config`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`Request failed (${res.status}).`);
   return res.json() as Promise<{ clientId: string }>;
 }
@@ -1564,13 +1578,13 @@ export async function getPublicSettings(): Promise<{
   /** Public site key; empty when the server has none configured. */
   recaptchaSiteKey: string;
 }> {
-  const res = await fetch(`${API_URL}/api/settings/public`, { cache: 'no-store' });
+  const res = await fetch(`${API_BASE}/settings/public`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`Request failed (${res.status}).`);
   return res.json();
 }
 
 export function getAuthSettings(): Promise<{ settings: AuthSettings }> {
-  return apiFetch('/api/settings');
+  return apiFetch('/settings');
 }
 
 export function updateAuthSettings(
@@ -1587,12 +1601,12 @@ export function updateAuthSettings(
   >,
   pin: string,
 ): Promise<{ settings: AuthSettings }> {
-  return apiFetch('/api/settings', { method: 'PATCH', body: input, headers: pinHeader(pin) });
+  return apiFetch('/settings', { method: 'PATCH', body: input, headers: pinHeader(pin) });
 }
 
 /** Records the sign-out server-side before the client drops the token. */
-export function logoutRequest(): Promise<{ success: boolean }> {
-  return apiFetch('/api/auth/logout', { method: 'POST' });
+export function logoutRequest(): Promise<{ success: boolean; _links?: ApiLinks }> {
+  return apiFetch('/auth/logout', { method: 'POST' });
 }
 
 /* ------------------------------------------------------------- activity --- */
@@ -1678,17 +1692,17 @@ function activityQuery(filters: ActivityFilters): string {
 
 /** Admin: the full log. */
 export function listActivity(filters: ActivityFilters = {}): Promise<ActivityPage> {
-  return apiFetch(`/api/activity${activityQuery(filters)}`);
+  return apiFetch(`/activity${activityQuery(filters)}`);
 }
 
 /** Staff: work events plus their own sign-ins. */
 export function listMyActivity(filters: ActivityFilters = {}): Promise<ActivityPage> {
-  return apiFetch(`/api/activity/mine${activityQuery(filters)}`);
+  return apiFetch(`/activity/mine${activityQuery(filters)}`);
 }
 
 /** Patient: only entries about their own record. */
 export function listOwnActivity(filters: ActivityFilters = {}): Promise<ActivityPage> {
-  return apiFetch(`/api/activity/me${activityQuery(filters)}`);
+  return apiFetch(`/activity/me${activityQuery(filters)}`);
 }
 
 export function activitySummary(): Promise<{
@@ -1697,7 +1711,7 @@ export function activitySummary(): Promise<{
   recordsEdited: number;
   stored: number;
 }> {
-  return apiFetch('/api/activity/summary');
+  return apiFetch('/activity/summary');
 }
 
 export function activityPolicy(): Promise<{
@@ -1705,7 +1719,7 @@ export function activityPolicy(): Promise<{
   cutoff: string;
   oldest: string | null;
 }> {
-  return apiFetch('/api/activity/policy');
+  return apiFetch('/activity/policy');
 }
 
 export function purgeActivity(): Promise<{
@@ -1713,23 +1727,23 @@ export function purgeActivity(): Promise<{
   cutoff: string;
   retentionDays: number;
 }> {
-  return apiFetch('/api/activity/purge', { method: 'POST', body: { confirm: true } });
+  return apiFetch('/activity/purge', { method: 'POST', body: { confirm: true } });
 }
 
 /** Downloads the current filtered view as CSV through the authenticated API. */
 /** Admin: activity log PDF for the current filters (max 2,000 rows); optionally uploaded to Drive and emailed. */
 export function exportActivityPdf(filters: ActivityFilters, options: PdfExportOptions): Promise<PdfExportResult> {
-  return downloadPdf(`/api/activity/export/pdf${activityQuery(filters)}`, options);
+  return downloadPdf(`/activity/export/pdf${activityQuery(filters)}`, options);
 }
 
 /** Admin: writes the filtered activity log to a new tab in the export spreadsheet. */
 export function exportActivityToSheets(filters: ActivityFilters = {}): Promise<SheetsExportResult> {
-  return apiFetch(`/api/activity/export/sheets${activityQuery(filters)}`, { method: 'POST' });
+  return apiFetch(`/activity/export/sheets${activityQuery(filters)}`, { method: 'POST' });
 }
 
 export async function downloadActivityCsv(filters: ActivityFilters = {}): Promise<void> {
   const token = getSession()?.token;
-  const res = await fetch(`${API_URL}/api/activity/export${activityQuery(filters)}`, {
+  const res = await fetch(`${API_BASE}/activity/export${activityQuery(filters)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
@@ -1761,12 +1775,12 @@ export interface AssistantMessage {
 }
 
 export function assistantStatus(): Promise<{ enabled: boolean; configured: boolean }> {
-  return apiFetch('/api/assistant/status');
+  return apiFetch('/assistant/status');
 }
 
 /** Sends the running chat (kept in the page, never stored) and returns the assistant's reply. */
 export async function assistantChat(messages: AssistantMessage[]): Promise<string> {
-  const r = await apiFetch<{ reply: string }>('/api/assistant/chat', { method: 'POST', body: { messages } });
+  const r = await apiFetch<{ reply: string }>('/assistant/chat', { method: 'POST', body: { messages } });
   return r.reply;
 }
 
@@ -1810,14 +1824,14 @@ export interface BackupSettings {
 }
 
 export function getBackupSettings(): Promise<BackupSettings> {
-  return apiFetch('/api/admin/settings/backup');
+  return apiFetch('/admin/settings/backup');
 }
 
 export function updateBackupSettings(
   input: Partial<Pick<BackupSettings, 'enabled' | 'frequency' | 'hour' | 'dayOfWeek' | 'retention'>>,
   pin: string,
 ): Promise<BackupSettings> {
-  return apiFetch('/api/admin/settings/backup', {
+  return apiFetch('/admin/settings/backup', {
     method: 'PUT',
     headers: pinHeader(pin),
     body: input,
@@ -1825,7 +1839,7 @@ export function updateBackupSettings(
 }
 
 export function runBackupNow(pin: string): Promise<BackupSettings & { run: BackupRun }> {
-  return apiFetch('/api/admin/settings/backup/run', {
+  return apiFetch('/admin/settings/backup/run', {
     method: 'POST',
     headers: pinHeader(pin),
   });
@@ -1835,7 +1849,7 @@ export function deleteBackupFile(
   name: string,
   pin: string,
 ): Promise<{ success: true; deleted: string; files: BackupFile[] }> {
-  return apiFetch(`/api/admin/settings/backup/${encodeURIComponent(name)}`, {
+  return apiFetch(`/admin/settings/backup/${encodeURIComponent(name)}`, {
     method: 'DELETE',
     headers: pinHeader(pin),
   });
@@ -1844,16 +1858,16 @@ export function deleteBackupFile(
 /** Streams one snapshot through the authenticated API and saves it locally. */
 /** Tables inside one backup, with record counts (for the export picker). */
 export function listBackupTables(name: string): Promise<{ createdAt: string; tables: Array<{ name: string; count: number }> }> {
-  return apiFetch(`/api/admin/settings/backup/${encodeURIComponent(name)}/tables`);
+  return apiFetch(`/admin/settings/backup/${encodeURIComponent(name)}/tables`);
 }
 
 const backupExportPath = (name: string, kind: 'csv' | 'sheets' | 'pdf') =>
-  `/api/admin/settings/backup/${encodeURIComponent(name)}/export/${kind}`;
+  `/admin/settings/backup/${encodeURIComponent(name)}/export/${kind}`;
 
 /** Backup tables as a ZIP of CSV files. Needs the superadmin PIN. */
 export async function exportBackupCsv(name: string, tables: string[], pin: string): Promise<void> {
   const token = getSession()?.token;
-  const res = await fetch(`${API_URL}${backupExportPath(name, 'csv')}`, {
+  const res = await fetch(`${API_BASE}${backupExportPath(name, 'csv')}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -1892,7 +1906,7 @@ export function exportBackupPdf(
 
 export async function downloadBackupFile(name: string): Promise<void> {
   const token = getSession()?.token;
-  const res = await fetch(`${API_URL}/api/admin/settings/backup/download/${encodeURIComponent(name)}`, {
+  const res = await fetch(`${API_BASE}/admin/settings/backup/download/${encodeURIComponent(name)}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {

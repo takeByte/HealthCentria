@@ -1,11 +1,10 @@
 import { LiveBanner } from '../../components/live-banner';
 import { useLiveSync } from '../../lib/realtime';
-import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { AnimatePresence } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -46,12 +45,9 @@ import {
 import { isHeldByOther, useVisitLocks } from '../../lib/visit-lock';
 import { getTodayService } from '../../lib/schedule';
 import { sessionCan } from '../../lib/permissions';
+import { destination, screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/staff/visits/$appointmentId')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'appointments.manage')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: VisitPage,
 });
 
@@ -279,16 +275,17 @@ function VisitPage() {
       // the queue and give the sections back, like a successful save.
       await releaseBeforeLeaving();
       flash('No changes to save.');
-      void navigate({ to: '/staff/appointments' });
+      void navigate({ to: destination(ctx?._links?.queue?.screen, 'staff-appointments') });
       return;
     }
     setSaving(true);
     try {
       if (completing) {
-        await completeAppointment(appt.id, clinical, sectionLocks.owner);
+        const done = await completeAppointment(appt.id, clinical, sectionLocks.owner);
         await releaseBeforeLeaving();
         flash('Visit completed and record saved.');
-        void navigate({ to: '/staff/appointments' });
+        // BUSINESS LOGIC: the API names the next screen.
+        void navigate({ to: destination(done._links.next?.screen, 'staff-appointments') });
         return;
       }
       const saved = await updateAppointmentRecord(appt.id, changed, appt.version, sectionLocks.owner);
@@ -315,7 +312,7 @@ function VisitPage() {
       // updated record is visible where the user came from.
       await releaseBeforeLeaving();
       flash('Visit record saved.');
-      void navigate({ to: '/staff/appointments' });
+      void navigate({ to: destination(saved._links.next?.screen, 'staff-appointments') });
       return;
     } catch (err) {
       const c = conflictLatest<StaffAppointment>(err);
@@ -344,11 +341,9 @@ function VisitPage() {
         userName={session?.name}
         userEmail={session?.email ?? ''}
         todayService={`${today.name} — ${today.detail}`}
-        nav={opsNav(session?.role, session?.permissions)}
-        notificationsTo="/staff/notifications"
       >
         <div>
-          <Link to="/staff/appointments" className={`${secondaryButton} h-9 px-3.5 text-[13px]`}>
+          <Link to={screenPath('staff-appointments')} className={`${secondaryButton} h-9 px-3.5 text-[13px]`}>
             <ArrowLeft size={15} aria-hidden /> Back to appointments
           </Link>
         </div>
@@ -530,7 +525,7 @@ function VisitPage() {
                       {completing ? 'Save & complete visit' : 'Save changes'}
                     </button>
                     <Link
-                      to="/staff/appointments"
+                      to={screenPath('staff-appointments')}
                       onClick={() => void sectionLocks.release()}
                       className={`${secondaryButton} h-10 px-5`}
                     >
@@ -569,7 +564,7 @@ function VisitPage() {
                   </div>
                 </dl>
                 <Link
-                  to="/staff/patients/$patientId"
+                  to={screenPath('staff-patient-record')}
                   params={{ patientId: patient.id }}
                   className="mt-4 inline-block text-[12.5px] font-semibold text-[#1f55a8] underline"
                 >

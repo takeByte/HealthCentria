@@ -6,7 +6,8 @@ import ReCAPTCHA from 'react-google-recaptcha';
 import { PublicHeader } from '../components/public-header';
 import { GoogleIcon } from '../components/google-icon';
 import { Button } from '../components/ui/button';
-import { AuthError, getSession, isValidEmail, login, resolvePostAuthPath, startGoogleLogin } from '../lib/auth';
+import { AuthError, getSession, isValidEmail, login, startGoogleLogin } from '../lib/auth';
+import { destination, screenPath } from '../lib/navigation';
 import { getGoogleAuthConfig, getPublicSettings } from '../lib/api';
 import { cn } from '../lib/utils';
 import appLogo from '../assets/E-Kalinga_Logo.png';
@@ -81,12 +82,13 @@ function LoginComponent() {
     }
     setPending(true);
     try {
-      const session = await login({
+      const { links } = await login({
         email,
         password,
         captchaToken: captchaToken ?? undefined,
       });
-      await navigate({ to: resolvePostAuthPath(session) });
+      // BUSINESS LOGIC: the API names the next screen in _links.next.
+      await navigate({ to: destination(links.next?.screen) });
     } catch (err) {
       // Generic message for bad credentials — do not reveal whether the email exists.
       setError(err instanceof AuthError ? err.message : 'Invalid email or password.');
@@ -107,11 +109,15 @@ function LoginComponent() {
       // requiring a page reload.
       const config = await getGoogleAuthConfig();
       if (!config.clientId) throw new Error('GOOGLE_NOT_CONFIGURED');
-      // Full-page redirect: the API starts the Google consent flow and later
-      // returns to /auth/callback with a session token.
-      startGoogleLogin(config.clientId);
-    } catch {
-      setError('Google sign-in is not available right now. Log in with your email and password.');
+      // The API answers with the Google consent link, which opens here. Google
+      // then returns to the sign-in return screen with a one-time code.
+      await startGoogleLogin(config.clientId);
+    } catch (err) {
+      setError(
+        err instanceof AuthError
+          ? err.message
+          : 'Google sign-in is not available right now. Log in with your email and password.',
+      );
       setPending(false);
     }
   }
@@ -227,7 +233,7 @@ function LoginComponent() {
                     </div>
                     <div className="mt-1.5 flex justify-end">
                       <Link
-                        to="/forgot-password"
+                        to={screenPath('forgot-password')}
                         className="text-sm font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline"
                       >
                         Forgot password?
@@ -297,12 +303,12 @@ function LoginComponent() {
             <div className="mt-4 space-y-1.5 pt-1 text-center text-sm">
               <p className="text-slate-600">
                 New patient?{' '}
-                <Link to="/register" className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
+                <Link to={screenPath('register')} className="font-medium text-[var(--brand-deep)] underline-offset-4 hover:underline">
                   Create an account
                 </Link>
               </p>
               <p>
-                <Link to="/" className="text-slate-500 underline-offset-4 hover:underline">
+                <Link to={screenPath('home')} className="text-slate-500 underline-offset-4 hover:underline">
                   ← Back to home
                 </Link>
               </p>

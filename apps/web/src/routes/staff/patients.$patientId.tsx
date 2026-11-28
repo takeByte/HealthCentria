@@ -1,11 +1,10 @@
 import { LiveBanner } from '../../components/live-banner';
 import { useLiveSync } from '../../lib/realtime';
-import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, CalendarCheck, ClipboardList, FileText, LoaderCircle, Pencil, Pill } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -47,14 +46,10 @@ import {
   type StaffAppointment,
 } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
-import { sessionCan } from '../../lib/permissions';
 import { cn } from '../../lib/utils';
+import { destination, screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/staff/patients/$patientId')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'patients.manage')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: PatientDetailPage,
 });
 
@@ -499,11 +494,9 @@ function PatientDetailPage() {
         userName={session?.name}
         userEmail={session?.email ?? ''}
         todayService={`${today.name} — ${today.detail}`}
-        nav={opsNav(session?.role, session?.permissions)}
-        notificationsTo="/staff/notifications"
       >
         <motion.div {...rise} transition={riseTransition}>
-          <Link to="/staff/patients" className={`${secondaryButton} h-9 px-3.5 text-[13px]`}>
+          <Link to={screenPath('staff-patients')} className={`${secondaryButton} h-9 px-3.5 text-[13px]`}>
             <ArrowLeft size={15} aria-hidden /> Back to patients
           </Link>
         </motion.div>
@@ -1012,7 +1005,8 @@ function PatientDetailPage() {
                   } catch {
                     // Storage blocked: the redirect still happens.
                   }
-                  void navigate({ to: '/staff/patients' });
+                  // BUSINESS LOGIC: the API names the next screen.
+                  void navigate({ to: destination(r.next, 'staff-patients') });
                 }}
               />
             )}

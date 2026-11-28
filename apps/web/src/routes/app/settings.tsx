@@ -3,7 +3,6 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Info, LoaderCircle, Mail } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { patientNav } from '../../components/patient-nav';
 import { CardHeading, EmptyNote, InlineNotice, cardPadding } from '../../components/app-ui';
 import { Toast, type ToastMessage } from '../../components/toast';
 import { getSession } from '../../lib/auth';
@@ -115,8 +114,6 @@ function PatientSettings() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
     >
       {error && <InlineNotice>{error}</InlineNotice>}
       {prefs === null && !error && <EmptyNote>Loading settings…</EmptyNote>}

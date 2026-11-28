@@ -1,11 +1,11 @@
-import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, CalendarDays, Check, LoaderCircle } from 'lucide-react';
 import { DashboardShell } from '../../../components/dashboard-shell';
-import { patientNav } from '../../../components/patient-nav';
 import { EmptyNote, InlineNotice, cardPadding, primaryButton, secondaryButton } from '../../../components/app-ui';
-import { getSession, needsProfileCompletion, setSession } from '../../../lib/auth';
+import { getSession } from '../../../lib/auth';
+import { destination, forgetNavigation, screenPath, type ApiLinks } from '../../../lib/navigation';
 import { ApiError, bookAppointment, listServices, validDates, type Service } from '../../../lib/api';
 import { getTodayService } from '../../../lib/schedule';
 import { cn } from '../../../lib/utils';
@@ -14,11 +14,6 @@ export const Route = createFileRoute('/app/appointments/new')({
   validateSearch: (search: Record<string, unknown>) => ({
     service: typeof search.service === 'string' ? search.service : undefined,
   }),
-  beforeLoad: () => {
-    if (needsProfileCompletion(getSession())) {
-      throw redirect({ to: '/app/profile/complete' });
-    }
-  },
   component: BookAppointment,
 });
 
@@ -76,7 +71,7 @@ function BookAppointment() {
   const [notes, setNotes] = useState('');
   const [stepError, setStepError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [done, setDone] = useState<{ serviceName: string; day: string } | null>(null);
+  const [done, setDone] = useState<{ serviceName: string; day: string; links: ApiLinks } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -200,13 +195,14 @@ function BookAppointment() {
     setPending(true);
     setStepError(null);
     try {
-      await bookAppointment({ serviceId: service.id, day, timePreference, notes: notes.trim() });
-      setDone({ serviceName: service.name, day });
+      const result = await bookAppointment({ serviceId: service.id, day, timePreference, notes: notes.trim() });
+      setDone({ serviceName: service.name, day, links: result._links });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'PROFILE_INCOMPLETE') {
-        const current = getSession();
-        if (current) setSession({ ...current, profileCompleted: false });
-        await navigate({ to: '/app/profile/complete' });
+        // BUSINESS LOGIC: the refusal itself says which screen fixes it.
+        forgetNavigation();
+        const links = err.data?._links as ApiLinks | undefined;
+        await navigate({ to: destination(links?.next?.screen) });
         return;
       }
       setStepError(err instanceof ApiError ? err.message : 'Booking failed. Try again.');
@@ -224,8 +220,6 @@ function BookAppointment() {
         userName={session?.name}
         userEmail={session?.email ?? ''}
         todayService={`${today.name} — ${today.detail}`}
-        nav={patientNav}
-        notificationsTo="/app/notifications"
       >
         <section
           aria-labelledby="booked-heading"
@@ -245,10 +239,10 @@ function BookAppointment() {
             notified by bell and email.
           </p>
           <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
-            <Link to="/app/appointments" className={primaryButton}>
+            <Link to={destination(done.links.next?.screen, 'patient-appointments')} className={primaryButton}>
               View my appointments
             </Link>
-            <Link to="/app/dashboard" className={secondaryButton}>
+            <Link to={destination(done.links.dashboard?.screen, 'patient-dashboard')} className={secondaryButton}>
               Back to dashboard
             </Link>
           </div>
@@ -265,8 +259,6 @@ function BookAppointment() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
       mainClassName="max-w-2xl"
     >
       <ol aria-label="Booking progress" className="flex items-center gap-2">
@@ -555,7 +547,7 @@ function BookAppointment() {
 
       <p className="flex items-center gap-1.5 text-[12.5px] text-slate-500">
         <CalendarDays size={14} aria-hidden />
-        <Link to="/app/services" className="underline-offset-4 hover:underline">
+        <Link to={screenPath('patient-services')} className="underline-offset-4 hover:underline">
           Browse all services
         </Link>
       </p>

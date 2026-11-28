@@ -28,7 +28,7 @@ function validationError(res, message) {
   return res.status(400).json({ success: false, message: 'Validation failed.', errors: { token: [message] } });
 }
 
-/** GET /api/admin/settings/uploadthing — masked view of the active token. */
+/** GET /api/v1/admin/settings/uploadthing — masked view of the active token. */
 export const getUploadThingSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   res.json({ success: true, ...present(await resolveUploadThingToken()) });
@@ -37,7 +37,7 @@ export const getUploadThingSettings = asyncHandler(async (req, res) => {
 const updateSchema = z.object({ token: z.string().trim().min(1, 'Token is required.').max(2000) });
 
 /**
- * PUT /api/admin/settings/uploadthing — replace the token. It is checked with
+ * PUT /api/v1/admin/settings/uploadthing — replace the token. It is checked with
  * UploadThing before saving, so a bad paste can never break image uploads.
  */
 export const updateUploadThingSettings = asyncHandler(async (req, res) => {
@@ -103,7 +103,7 @@ export const updateUploadThingSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...present({ token, source: 'custom' }) });
 });
 
-/** DELETE /api/admin/settings/uploadthing — drop the custom token and use the default again. */
+/** DELETE /api/v1/admin/settings/uploadthing — drop the custom token and use the default again. */
 export const deleteUploadThingSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const removed = await UploadThingSetting.findOneAndDelete({ key: UPLOADTHING_SETTINGS_KEY });

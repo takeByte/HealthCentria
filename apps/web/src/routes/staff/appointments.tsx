@@ -1,10 +1,9 @@
 import { useLiveRefresh } from '../../lib/realtime';
-import { createFileRoute, Link, redirect } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, CalendarDays, CheckCircle2, Clock3, LoaderCircle, Lock, Search } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import {
   EmptyNote,
   InlineNotice,
@@ -34,6 +33,7 @@ import {
 } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
 import { sessionCan } from '../../lib/permissions';
+import { screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/staff/appointments')({
   validateSearch: (search: Record<string, unknown>): { status?: StatusFilter } => ({
@@ -41,10 +41,6 @@ export const Route = createFileRoute('/staff/appointments')({
       ? (search.status as StatusFilter)
       : undefined,
   }),
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'appointments.manage')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: StaffQueue,
 });
 
@@ -173,7 +169,7 @@ function QueueCard({
           <h3 className="font-display text-[14.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-900">
             {linkedPatientId && canViewPatient ? (
               <Link
-                to="/staff/patients/$patientId"
+                to={screenPath('staff-patient-record')}
                 params={{ patientId: linkedPatientId }}
                 className="rounded-sm hover:text-[var(--brand-deep)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-deep)]/30"
               >
@@ -315,7 +311,7 @@ function QueueCard({
           />
         ) : (
           <Link
-            to="/staff/visits/$appointmentId"
+            to={screenPath('staff-visit')}
             params={{ appointmentId: appt.id }}
             className={`${secondaryButton} mt-3.5 h-9 px-3.5 text-[13px]`}
           >
@@ -355,7 +351,7 @@ function QueueCard({
           />
         ) : (
           <Link
-            to="/staff/visits/$appointmentId"
+            to={screenPath('staff-visit')}
             params={{ appointmentId: appt.id }}
             className={`${secondaryButton} mt-3 h-9 px-3.5 text-[13px]`}
           >
@@ -459,8 +455,6 @@ function StaffQueue() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}

@@ -4,7 +4,6 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, FileText, Info, Pill, Printer, Search, X } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { patientNav } from '../../components/patient-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -22,6 +21,7 @@ import { getMyPatientProfile, myAppointments, type Appointment, type PatientDeta
 import { printRecords } from '../../lib/print-records';
 import { getTodayService } from '../../lib/schedule';
 import { cn } from '../../lib/utils';
+import { screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/app/records')({
   component: MyRecords,
@@ -202,8 +202,6 @@ function MyRecords() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
     >
       <motion.p
         {...rise}
@@ -242,7 +240,7 @@ function MyRecords() {
             title="No visit records yet"
             description="After a completed visit, the diagnosis and prescription staff recorded appear here — and stay here for every future visit."
           />
-          <Link to="/app/appointments/new" search={{ service: undefined }} className={`${textLink} mt-4`}>
+          <Link to={screenPath('patient-book-appointment')} search={{ service: undefined }} className={`${textLink} mt-4`}>
             Book your first visit
           </Link>
         </motion.section>

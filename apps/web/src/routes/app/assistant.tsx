@@ -1,7 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { AssistantChat } from '../../components/assistant-chat';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { patientNav } from '../../components/patient-nav';
 import { getSession } from '../../lib/auth';
 import { getTodayService } from '../../lib/schedule';
 
@@ -20,8 +19,6 @@ function PatientAssistant() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={patientNav}
-      notificationsTo="/app/notifications"
     >
       <AssistantChat audience="patient" />
     </DashboardShell>

@@ -43,6 +43,7 @@ import { Route as StaffProfileRouteImport } from './routes/staff/profile'
 import { Route as StaffReportsRouteImport } from './routes/staff/reports'
 import { Route as StaffServicesRouteImport } from './routes/staff/services'
 import { Route as StaffWalkInRouteImport } from './routes/staff/walk-in'
+import { Route as AdminGoogleDriveCallbackRouteImport } from './routes/admin/google-drive.callback'
 import { Route as AppAppointmentsIndexRouteImport } from './routes/app/appointments/index'
 import { Route as AppAppointmentsNewRouteImport } from './routes/app/appointments/new'
 import { Route as AppProfileIndexRouteImport } from './routes/app/profile/index'
@@ -221,6 +222,12 @@ const StaffWalkInRoute = StaffWalkInRouteImport.update({
   path: '/walk-in',
   getParentRoute: () => StaffRouteRoute,
 } as any)
+const AdminGoogleDriveCallbackRoute =
+  AdminGoogleDriveCallbackRouteImport.update({
+    id: '/google-drive/callback',
+    path: '/google-drive/callback',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
 const AppAppointmentsIndexRoute = AppAppointmentsIndexRouteImport.update({
   id: '/appointments/',
   path: '/appointments/',
@@ -293,6 +300,7 @@ export interface FileRoutesByFullPath {
   '/staff/reports': typeof StaffReportsRoute
   '/staff/services': typeof StaffServicesRoute
   '/staff/walk-in': typeof StaffWalkInRoute
+  '/admin/google-drive/callback': typeof AdminGoogleDriveCallbackRoute
   '/app/appointments/new': typeof AppAppointmentsNewRoute
   '/app/profile/complete': typeof AppProfileCompleteRoute
   '/staff/patients/$patientId': typeof StaffPatientsPatientIdRoute
@@ -335,6 +343,7 @@ export interface FileRoutesByTo {
   '/staff/reports': typeof StaffReportsRoute
   '/staff/services': typeof StaffServicesRoute
   '/staff/walk-in': typeof StaffWalkInRoute
+  '/admin/google-drive/callback': typeof AdminGoogleDriveCallbackRoute
   '/app/appointments/new': typeof AppAppointmentsNewRoute
   '/app/profile/complete': typeof AppProfileCompleteRoute
   '/staff/patients/$patientId': typeof StaffPatientsPatientIdRoute
@@ -379,6 +388,7 @@ export interface FileRoutesById {
   '/staff/reports': typeof StaffReportsRoute
   '/staff/services': typeof StaffServicesRoute
   '/staff/walk-in': typeof StaffWalkInRoute
+  '/admin/google-drive/callback': typeof AdminGoogleDriveCallbackRoute
   '/app/appointments/new': typeof AppAppointmentsNewRoute
   '/app/profile/complete': typeof AppProfileCompleteRoute
   '/staff/patients/$patientId': typeof StaffPatientsPatientIdRoute
@@ -424,6 +434,7 @@ export interface FileRouteTypes {
     | '/staff/reports'
     | '/staff/services'
     | '/staff/walk-in'
+    | '/admin/google-drive/callback'
     | '/app/appointments/new'
     | '/app/profile/complete'
     | '/staff/patients/$patientId'
@@ -466,6 +477,7 @@ export interface FileRouteTypes {
     | '/staff/reports'
     | '/staff/services'
     | '/staff/walk-in'
+    | '/admin/google-drive/callback'
     | '/app/appointments/new'
     | '/app/profile/complete'
     | '/staff/patients/$patientId'
@@ -509,6 +521,7 @@ export interface FileRouteTypes {
     | '/staff/reports'
     | '/staff/services'
     | '/staff/walk-in'
+    | '/admin/google-drive/callback'
     | '/app/appointments/new'
     | '/app/profile/complete'
     | '/staff/patients/$patientId'
@@ -771,6 +784,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StaffWalkInRouteImport
       parentRoute: typeof StaffRouteRoute
     }
+    '/admin/google-drive/callback': {
+      id: '/admin/google-drive/callback'
+      path: '/google-drive/callback'
+      fullPath: '/admin/google-drive/callback'
+      preLoaderRoute: typeof AdminGoogleDriveCallbackRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/app/appointments/': {
       id: '/app/appointments/'
       path: '/appointments'
@@ -829,6 +849,7 @@ interface AdminRouteRouteChildren {
   AdminDashboardRoute: typeof AdminDashboardRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStaffAccountsRoute: typeof AdminStaffAccountsRoute
+  AdminGoogleDriveCallbackRoute: typeof AdminGoogleDriveCallbackRoute
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
@@ -837,6 +858,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminDashboardRoute: AdminDashboardRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStaffAccountsRoute: AdminStaffAccountsRoute,
+  AdminGoogleDriveCallbackRoute: AdminGoogleDriveCallbackRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

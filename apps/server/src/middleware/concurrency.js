@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { IdempotencyKey } from '../models/idempotency-key.model.js';
 
 /**
- * API v2 write guards.
+ * Write guards used by the API's edit and create routes.
  *
  *  - requireVersion: edits must say which version of the record they loaded.
  *  - idempotent: a repeated create (same Idempotency-Key) returns the first

@@ -23,7 +23,7 @@ function requireDB(res) {
 }
 
 /**
- * POST /api/auth/email/verify/request — send (or resend) a code to the
+ * POST /api/v1/auth/email/verify/request — send (or resend) a code to the
  * signed-in account's own address. Nothing is ever sent to an arbitrary email,
  * so this endpoint cannot be used to mail strangers.
  */
@@ -85,7 +85,7 @@ const confirmSchema = z.object({
 });
 
 /**
- * POST /api/auth/email/verify/confirm — consume the code and mark the account
+ * POST /api/v1/auth/email/verify/confirm — consume the code and mark the account
  * verified. Unverified accounts keep full access, so this is a reminder, not a
  * gate.
  */

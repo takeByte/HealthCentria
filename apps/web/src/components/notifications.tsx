@@ -4,21 +4,7 @@ import { Bell } from 'lucide-react';
 import { markAllNotificationsRead, markNotificationRead, type NotificationItem } from '../lib/api';
 import { cn } from '../lib/utils';
 import { EmptyNote, chipButton } from './app-ui';
-
-const KNOWN_LINKS = [
-  '/app/dashboard',
-  '/app/appointments',
-  '/app/announcements',
-  '/staff/dashboard',
-  '/staff/appointments',
-  '/staff/announcements',
-] as const;
-
-type KnownLink = (typeof KNOWN_LINKS)[number];
-
-function knownLink(link: string): KnownLink | null {
-  return (KNOWN_LINKS as readonly string[]).includes(link) ? (link as KnownLink) : null;
-}
+import { destination, isScreen } from '../lib/navigation';
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -89,7 +75,9 @@ export function NotificationCenter({
 
       <ul className="app-card divide-y divide-slate-200/70 overflow-hidden">
         {items.map((item) => {
-          const dest = knownLink(item.link);
+          // BUSINESS LOGIC: the API says which screen a notification opens.
+          const target = item._links?.target?.screen;
+          const dest = isScreen(target) ? destination(target) : null;
           const cls =
             'flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/70 active:bg-white';
           const row = (

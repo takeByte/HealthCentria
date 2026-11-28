@@ -1,9 +1,8 @@
-import { createFileRoute, redirect, Link } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, KeyRound, LoaderCircle, Pencil, Trash2, UserRound } from 'lucide-react';
 import { DashboardShell } from '../../../components/dashboard-shell';
-import { patientNav } from '../../../components/patient-nav';
 import {
   EmptyNote,
   InlineNotice,
@@ -16,7 +15,8 @@ import {
   secondaryButton,
 } from '../../../components/app-ui';
 import { Toast, type ToastMessage } from '../../../components/toast';
-import { getSession, isValidPassword, PASSWORD_ERROR_MESSAGE, setSession } from '../../../lib/auth';
+import { applyAccount, getSession, isValidPassword, PASSWORD_ERROR_MESSAGE } from '../../../lib/auth';
+import { screenPath } from '../../../lib/navigation';
 import { fileToAvatarDataUrl } from '../../../lib/image';
 import {
   ApiError,
@@ -29,14 +29,6 @@ import { getTodayService } from '../../../lib/schedule';
 import { cn } from '../../../lib/utils';
 
 export const Route = createFileRoute('/app/profile/')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!session) throw redirect({ to: '/login' });
-    if (session.role !== 'patient') {
-      throw redirect({ to: session.role === 'admin' ? '/admin/dashboard' : '/staff/dashboard' });
-    }
-    if (session.profileCompleted === false) throw redirect({ to: '/app/profile/complete' });
-  },
   component: MyProfilePage,
 });
 
@@ -330,16 +322,7 @@ function MyProfilePage() {
           : current,
       );
 
-      const currentSession = getSession();
-      if (currentSession) {
-        setSession({
-          ...currentSession,
-          name: result.user.name,
-          authProvider: result.user.authProvider,
-          profileCompleted: true,
-          avatarUrl: result.user.avatarUrl,
-        });
-      }
+      applyAccount(result.user, result.navigation);
       setPassword(EMPTY_PASSWORD_FORM);
       setPasswordErrors({});
       setPasswordOpen(false);
@@ -404,13 +387,11 @@ function MyProfilePage() {
         userName={session?.name}
         userEmail={session?.email ?? ''}
         todayService={`${today.name} — ${today.detail}`}
-        nav={patientNav}
-        notificationsTo="/app/notifications"
       >
         {error && (
           <div className="space-y-2">
             <InlineNotice>{error}</InlineNotice>
-            <Link to="/login" className={`${secondaryButton} h-9 px-3.5 text-[13px]`}>
+            <Link to={screenPath('login')} className={`${secondaryButton} h-9 px-3.5 text-[13px]`}>
               Back to login
             </Link>
           </div>

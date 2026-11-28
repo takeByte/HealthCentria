@@ -48,16 +48,12 @@ export const PERMISSION_KEYS = PERMISSION_OPTIONS.map((p) => p.key);
 export const DEFAULT_STAFF_PERMISSIONS = [...PERMISSION_KEYS];
 
 /**
- * Admins can do everything. Staff need the explicit permission. Sessions saved
- * before permissions existed have no `permissions` array — treat those as full
- * access so existing staff are not locked out until they sign in again.
+ * Whether to show an action. BUSINESS LOGIC is on the server: it sends the
+ * account's effective permissions (admins receive all of them) and enforces them
+ * again on every request.
  */
 export function sessionCan(session: AuthSession | null | undefined, permission: string): boolean {
-  if (!session) return false;
-  if (session.role === 'admin') return true;
-  if (session.role !== 'staff') return false;
-  if (!Array.isArray(session.permissions)) return true;
-  return session.permissions.includes(permission);
+  return Boolean(session?.permissions?.includes(permission));
 }
 
 export function permissionLabel(key: string): string {

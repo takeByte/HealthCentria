@@ -13,7 +13,7 @@ import { POPULATE, present } from './announcement.controller.js';
  *      "announcement <id> is now version <n>". Nothing but the id and the number travels.
  *
  *   2. DETECT + FETCH (this file). A browser that holds an older version calls
- *      GET /api/sync/announcements/:id?since=<version it holds>
+ *      GET /api/v1/sync/announcements/:id?since=<version it holds>
  *        - same version  -> { changed: false, version }           (tiny reply, nothing to apply)
  *        - newer version -> { changed: true, version, announcement } (the latest data)
  *      The server compares the number with the one stored in MongoDB Atlas, so the answer
@@ -38,7 +38,7 @@ function requireDB(res) {
   return true;
 }
 
-/** GET /api/sync/announcements/:id?since=<version> */
+/** GET /api/v1/sync/announcements/:id?since=<version> */
 export const syncAnnouncement = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   if (!mongoose.isValidObjectId(req.params.id)) {

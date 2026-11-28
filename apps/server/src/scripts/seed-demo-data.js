@@ -399,7 +399,7 @@ async function seedNotifications(upcoming, announcements) {
       type: 'new-announcement',
       title: post.title,
       body: 'New announcement from the health center.',
-      link: '/app/announcements',
+      link: 'patient-announcements',
       keyPrefix: `new-announcement:${post._id}`,
     }).catch(() => {});
   }
@@ -410,7 +410,7 @@ async function seedNotifications(upcoming, announcements) {
         type: 'new-request',
         title: `New request: ${service.name} on ${appt.day}`,
         body: `${patient.fullName} requested an appointment that needs review.`,
-        link: '/staff/appointments',
+        link: 'staff-appointments',
         keyPrefix: `demo-new-request:${appt._id}`,
       }).catch(() => {});
     }
@@ -419,14 +419,14 @@ async function seedNotifications(upcoming, announcements) {
         type: 'appointment-confirmed',
         title: `Confirmed: ${service.name} on ${appt.day}`,
         body: 'Your appointment is confirmed. Please arrive on time and bring a valid ID.',
-        link: '/app/appointments',
+        link: 'patient-appointments',
         key: `demo-confirmed:${appt._id}`,
       }).catch(() => {});
       await notifyUser(patient._id, {
         type: 'reminder',
         title: `Reminder: ${service.name} on ${appt.day}`,
         body: 'Your visit is coming up. Bring your medicines, records, and a valid ID.',
-        link: '/app/appointments',
+        link: 'patient-appointments',
         key: `demo-reminder:${appt._id}`,
       }).catch(() => {});
     }

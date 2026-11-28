@@ -34,7 +34,7 @@ async function main() {
         type: 'reminder',
         title,
         body,
-        link: '/app/appointments',
+        link: 'patient-appointments',
         key: `reminder:${a._id}:${a.day}`,
       });
       await notifyPatientEmail(

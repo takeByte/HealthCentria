@@ -1,11 +1,10 @@
 import { useLiveRefresh } from '../../lib/realtime';
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CalendarDays, EyeOff, Layers, LoaderCircle, Lock, Plus, X } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
 import { LockedActionButton } from '../../components/locked-action';
-import { opsNav } from '../../components/ops-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -38,7 +37,6 @@ import {
 } from '../../lib/api';
 import { lockRemaining, useRecordLock } from '../../lib/record-lock';
 import { getTodayService } from '../../lib/schedule';
-import { sessionCan } from '../../lib/permissions';
 import { cn } from '../../lib/utils';
 
 const SERVICE_FILTERS = ['all', 'active', 'inactive'] as const;
@@ -50,10 +48,6 @@ export const Route = createFileRoute('/staff/services')({
       ? (search.filter as ServiceFilter)
       : undefined,
   }),
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'services.manage')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: ServicesManage,
 });
 
@@ -357,8 +351,6 @@ function ServicesManage() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div {...rise} transition={riseTransition} className="grid grid-cols-2 gap-3.5 sm:grid-cols-3">
         <StatTile

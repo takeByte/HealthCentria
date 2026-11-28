@@ -73,7 +73,7 @@ async function checkWithCloudflare(config) {
   }
 }
 
-/** GET /api/admin/settings/ai — masked view of the active configuration. */
+/** GET /api/v1/admin/settings/ai — masked view of the active configuration. */
 export const getAssistantSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   res.json({ success: true, ...present(await resolveAssistantConfig()) });
@@ -87,7 +87,7 @@ const updateSchema = z.object({
 });
 
 /**
- * PUT /api/admin/settings/ai — change the account ID, API token, model and/or
+ * PUT /api/v1/admin/settings/ai — change the account ID, API token, model and/or
  * the on/off switch. Blank inputs (or the masked value shown in the UI) mean
  * "keep the current value". New credentials are tried with Cloudflare before
  * anything is saved, so a bad paste can never break the assistant.
@@ -184,7 +184,7 @@ export const updateAssistantSettings = asyncHandler(async (req, res) => {
   res.json({ success: true, ...present(await resolveAssistantConfig()) });
 });
 
-/** DELETE /api/admin/settings/ai — drop the custom account ID, token and model; .env defaults apply again. */
+/** DELETE /api/v1/admin/settings/ai — drop the custom account ID, token and model; .env defaults apply again. */
 export const deleteAssistantSettings = asyncHandler(async (req, res) => {
   if (!requireDB(res)) return;
   const removed = await AssistantSetting.findOneAndUpdate(
@@ -204,7 +204,7 @@ export const deleteAssistantSettings = asyncHandler(async (req, res) => {
 });
 
 /**
- * POST /api/admin/settings/ai/test — a one-line request to Cloudflare.
+ * POST /api/v1/admin/settings/ai/test — a one-line request to Cloudflare.
  * Uses the account ID, token and model typed in the form; a blank (or masked)
  * field falls back to the active value. Saves nothing.
  */

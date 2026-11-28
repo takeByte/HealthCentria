@@ -12,7 +12,6 @@ import {
 import { AnnouncementList } from '../../components/announcement-list';
 import { ClinicSchedule } from '../../components/clinic-schedule';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import { ServiceUtilization } from '../../components/service-utilization';
 import {
   CardHeading,
@@ -32,6 +31,7 @@ import {
   type StaffAppointment,
 } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
+import { screenPath } from '../../lib/navigation';
 
 export const Route = createFileRoute('/staff/dashboard')({
   component: StaffDashboard,
@@ -138,8 +138,6 @@ function StaffDashboard() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${service.name} — ${service.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.div {...rise} transition={riseTransition}>
         <PageHero
@@ -156,11 +154,11 @@ function StaffDashboard() {
           }
           action={
             canAppointments ? (
-              <Link to="/staff/appointments" className={`${primaryButton} shrink-0`}>
+              <Link to={screenPath('staff-appointments')} className={`${primaryButton} shrink-0`}>
                 Open the queue <ArrowRight size={16} aria-hidden />
               </Link>
             ) : canWalkIn ? (
-              <Link to="/staff/walk-in" className={`${primaryButton} shrink-0`}>
+              <Link to={screenPath('staff-walk-in')} className={`${primaryButton} shrink-0`}>
                 Register a walk-in <ArrowRight size={16} aria-hidden />
               </Link>
             ) : undefined
@@ -274,12 +272,12 @@ function StaffDashboard() {
 
             <div className="mt-4 flex flex-wrap gap-2">
               {canAppointments && (
-                <Link to="/staff/appointments" className={`${primaryButton} h-10 px-4 text-[13px]`}>
+                <Link to={screenPath('staff-appointments')} className={`${primaryButton} h-10 px-4 text-[13px]`}>
                   Review requests <ArrowRight size={15} aria-hidden />
                 </Link>
               )}
               {canWalkIn && (
-                <Link to="/staff/walk-in" className={`${secondaryButton} h-10 px-4 text-[13px]`}>
+                <Link to={screenPath('staff-walk-in')} className={`${secondaryButton} h-10 px-4 text-[13px]`}>
                   Register a walk-in
                 </Link>
               )}
@@ -298,7 +296,7 @@ function StaffDashboard() {
             action={
               canAnnouncements ? (
                 <Link
-                  to="/staff/announcements"
+                  to={screenPath('staff-announcements')}
                   className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--brand-deep)] hover:underline hover:underline-offset-4"
                 >
                   View all <ArrowRight size={15} aria-hidden />

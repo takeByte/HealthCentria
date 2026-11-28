@@ -9,7 +9,7 @@ const RETRY_DELAYS_MS = [1000, 2000, 5000, 10000, 15000];
 
 /**
  * Connect in the background with backoff. Never throws and never exits, so a
- * cold or rate-limited Atlas does not stop the API from booting — /api/health
+ * cold or rate-limited Atlas does not stop the API from booting — /api/v1/health
  * reports the real connection state and mongoose reconnects on its own.
  */
 async function connectWithRetry(uri) {

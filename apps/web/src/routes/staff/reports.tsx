@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { motion, useReducedMotion } from 'motion/react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
@@ -12,7 +12,6 @@ import {
   Download,
 } from 'lucide-react';
 import { DashboardShell } from '../../components/dashboard-shell';
-import { opsNav } from '../../components/ops-nav';
 import {
   EmptyNote,
   InlineNotice,
@@ -40,14 +39,9 @@ import {
   type VisitsPerServiceRow,
 } from '../../lib/api';
 import { getTodayService } from '../../lib/schedule';
-import { sessionCan } from '../../lib/permissions';
 import { cn } from '../../lib/utils';
 
 export const Route = createFileRoute('/staff/reports')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'reports.view')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: Reports,
 });
 
@@ -201,8 +195,6 @@ function Reports() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <div className="print-only">
         <div className="flex items-start justify-between gap-4 border-b border-slate-300 pb-3">

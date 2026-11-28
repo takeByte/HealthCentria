@@ -1,5 +1,5 @@
 import { subscribeLive, useLiveRefresh } from '../../lib/realtime';
-import { createFileRoute, redirect } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Lock, Plus } from 'lucide-react';
@@ -8,7 +8,6 @@ import { ConflictNotice, LostDraft, conflictLatest, nonEmptyDraft, type DraftIte
 import { ImageUploader } from '../../components/image-uploader';
 import { DashboardShell } from '../../components/dashboard-shell';
 import { LockedActionButton } from '../../components/locked-action';
-import { opsNav } from '../../components/ops-nav';
 import {
   CardHeading,
   EmptyNote,
@@ -45,10 +44,6 @@ import { getTodayService } from '../../lib/schedule';
 import { sessionCan } from '../../lib/permissions';
 
 export const Route = createFileRoute('/staff/announcements')({
-  beforeLoad: () => {
-    const session = getSession();
-    if (!sessionCan(session, 'announcements.manage')) throw redirect({ to: '/staff/dashboard' });
-  },
   component: StaffAnnouncements,
 });
 
@@ -340,8 +335,6 @@ function StaffAnnouncements() {
       userName={session?.name}
       userEmail={session?.email ?? ''}
       todayService={`${today.name} — ${today.detail}`}
-      nav={opsNav(session?.role, session?.permissions)}
-      notificationsTo="/staff/notifications"
     >
       <motion.section
         initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}

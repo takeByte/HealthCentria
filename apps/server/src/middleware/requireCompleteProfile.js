@@ -6,6 +6,7 @@ import { asyncHandler } from './asyncHandler.js';
  * Booking requires a completed patient profile. Reading and cancelling
  * appointments deliberately stay available to incomplete accounts.
  */
+// BUSINESS LOGIC: a patient must complete their profile before booking.
 export const requireCompleteProfile = asyncHandler(async (req, res, next) => {
   if (!req.user || req.user.role !== 'patient') return next();
 

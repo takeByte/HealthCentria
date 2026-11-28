@@ -68,7 +68,7 @@ function pickTables(req, res, backup) {
   return picked;
 }
 
-/** GET /api/admin/settings/backup/:name/tables — what the export picker lists. */
+/** GET /api/v1/admin/settings/backup/:name/tables — what the export picker lists. */
 export const listBackupTables = asyncHandler(async (req, res) => {
   const opened = await openBackup(req, res);
   if (!opened) return;

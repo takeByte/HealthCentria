@@ -52,4 +52,5 @@ authRouter.patch('/me', requireAuth, updateMe);
 authRouter.post('/change-password', requireAuth, passwordChangeLimiter, changeStaffPassword);
 authRouter.get('/google/config', googleConfig);
 authRouter.get('/google', googleStart);
-authRouter.get('/google/callback', googleCallback);
+// Google returns the browser to the client app, which hands the code to the API.
+authRouter.post('/google/callback', googleCallback);

@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { buildWebUrl } from './web-paths.js';
 
 const envSchema = z.object({
   PORT: z.coerce.number().default(5000),
@@ -43,7 +44,7 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   // Must match an "Authorized redirect URI" in the Google Cloud console exactly.
-  // Defaults to the local API callback.
+  // Defaults to CLIENT_URL/auth/callback (the app then posts the code to the API).
   GOOGLE_CALLBACK_URL: z.string().optional(),
 
   // Encrypts credentials an admin stores from the admin UI. Optional so the API
@@ -89,7 +90,7 @@ const envSchema = z.object({
   GOOGLE_DRIVE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_DRIVE_FOLDER_ID: z.string().optional(),
   // Must match an Authorized redirect URI on that OAuth client. Defaults to
-  // http://localhost:<PORT>/api/admin/settings/google-drive/callback.
+  // CLIENT_URL/admin/google-drive/callback.
   GOOGLE_DRIVE_REDIRECT_URI: z.string().optional(),
 
   // Automatic data backups (Admin → Backups). BACKUP_DIR defaults to
@@ -143,5 +144,5 @@ export const googleOAuth = {
   enabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
   clientId: env.GOOGLE_CLIENT_ID ?? '',
   clientSecret: env.GOOGLE_CLIENT_SECRET ?? '',
-  callbackUrl: env.GOOGLE_CALLBACK_URL ?? `http://localhost:${env.PORT}/api/auth/google/callback`,
+  callbackUrl: env.GOOGLE_CALLBACK_URL || buildWebUrl(env.CLIENT_URL, 'google-sign-in-return'),
 };

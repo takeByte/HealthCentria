@@ -1,8 +1,10 @@
 import { disconnectLive, useLiveRefresh } from '../lib/realtime';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarCheck, CalendarDays, ChevronDown, LogOut, Menu, UserRound, X } from 'lucide-react';
+import { destination, forgetNavigation, isScreen, screenPath, type MenuEntry } from '../lib/navigation';
+import { SCREEN_ICONS, type NavIcon } from './nav-icons';
 import { clearSession, getSession } from '../lib/auth';
 import { listNotifications, logoutRequest, type NotificationItem } from '../lib/api';
 import { AppBackdrop } from './app-backdrop';
@@ -11,13 +13,23 @@ import { EmailVerificationBanner } from './email-verification-banner';
 import { cn } from '../lib/utils';
 import appLogo from '../assets/E-Kalinga_Logo.png';
 
-export interface ShellNavItem {
+interface ShellNavItem {
   label: string;
-  /** Omitted while the destination screen is not built yet — rendered disabled with a "soon" hint. */
+  /** Omitted when this app has no page for the screen yet — shown disabled with a "soon" hint. */
   to?: string;
-  icon: ComponentType<{ size?: number | string; className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
+  icon: NavIcon;
   /** Sidebar section this item belongs to. Items keep their array order inside a group. */
   group?: string;
+}
+
+/** The API's menu (BUSINESS LOGIC: items, order, labels, groups) with this app's icons. */
+function toShellNav(menu: MenuEntry[]): ShellNavItem[] {
+  return menu.map(({ screen, label, group }) => ({
+    label,
+    group,
+    to: isScreen(screen) ? screenPath(screen) : undefined,
+    icon: SCREEN_ICONS[screen] ?? CalendarDays,
+  }));
 }
 
 interface DashboardShellProps {
@@ -29,8 +41,6 @@ interface DashboardShellProps {
   userEmail: string;
   /** "Name — detail". Split at the dash so the sidebar can show both halves. */
   todayService: string;
-  nav: ShellNavItem[];
-  notificationsTo: '/app/notifications' | '/staff/notifications';
   /** Extra classes for the content wrapper — use to widen/narrow a single page's layout. */
   mainClassName?: string;
   children: React.ReactNode;
@@ -236,8 +246,6 @@ export function DashboardShell({
   userName,
   userEmail,
   todayService,
-  nav,
-  notificationsTo,
   mainClassName,
   children,
 }: DashboardShellProps) {
@@ -250,7 +258,11 @@ export function DashboardShell({
   const [bellItems, setBellItems] = useState<NotificationItem[] | null>(null);
   const session = getSession();
   const initial = userName?.trim()?.charAt(0) ?? userEmail.trim().charAt(0).toUpperCase();
-  const profileTo = nav.find((item) => item.label === 'My Profile')?.to;
+  const navigation = session?.navigation;
+  const nav = toShellNav(navigation?.menu ?? []);
+  const profile = navigation?.profile;
+  const profileTo = isScreen(profile) ? screenPath(profile) : undefined;
+  const notificationsTo = destination(navigation?.notifications);
   const avatarUrl = session?.avatarUrl ?? '';
 
   const [bellTick, setBellTick] = useState(0);
@@ -285,13 +297,17 @@ export function DashboardShell({
   async function logout() {
     disconnectLive();
     // Record the sign-out first; a failed call must never keep the user signed in.
+    let next: string | undefined;
     try {
-      await logoutRequest();
+      next = (await logoutRequest())._links?.next?.screen;
     } catch {
       // Ignore — the local session is cleared either way.
     }
+    const afterSignOut = next ?? getSession()?.navigation?.afterSignOut;
     clearSession();
-    await navigate({ to: '/login' });
+    forgetNavigation();
+    // BUSINESS LOGIC: the API names the screen that follows sign-out.
+    await navigate({ to: destination(afterSignOut, 'login') });
   }
 
   return (

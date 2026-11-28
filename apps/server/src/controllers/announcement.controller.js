@@ -145,7 +145,7 @@ export const createAnnouncement = asyncHandler(async (req, res) => {
     type: 'new-announcement',
     title: item.title,
     body: 'New announcement from the health center.',
-    link: '/app/announcements',
+    link: 'patient-announcements',
     keyPrefix: `new-announcement:${item._id}`,
   }).catch(() => {});
   emailPatients(item.toObject()).catch(() => {});
